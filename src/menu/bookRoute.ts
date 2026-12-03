@@ -8,7 +8,7 @@ import { placeTotalMs } from '../shelf3d/motion'
  * `applyWhenFree`에 넘긴다. 2026-11-25 편집자 요청: 서가가 넘어가는 것과 책을 뽑는 것이 겹치지 않게 차례로).
  * 단계 사이의 시점은 새로 짓지 않고 움직임의 상수에서 끌어온다.
  * - 책 페이지가 열려 있다: 한 번에 그 책의 페이지로 넘어간다(기존의 권 넘기기. 연 곳은 잊는다: `menu`).
- * - 학제별 분류: 한 번에 그 책의 책 페이지로(지금의 전환 그대로).
+ * - 학제별 분류·문장 카드: 한 번에 그 책의 책 페이지로(지금의 전환 그대로).
  * - 서가, 지금 가운데 책: 바로 뽑는다(가운데 책을 눌러 열 때와 같은 action).
  * - 서가, 다른 책: 서가가 그 책으로 넘어가고(평소의 책 넘기기. 먼 책도 한 걸음의 시간으로 움직인다), 가운데에 온 책이
  *   놓이는 움직임이 끝난 뒤(`placeTotalMs(STEP_MOVE_MS)`)에 뽑는다.
@@ -18,7 +18,10 @@ import { placeTotalMs } from '../shelf3d/motion'
  * 어느 길이든 `from`이 붙지 않아 닫으면 서가다.
  */
 export function menuBookRoute(state: ScreenState, index: number, count: number): RouteStep[] {
-  if (isBookView(state) || state.screen === 'fields') return [{ action: { type: 'openBook', index, menu: true }, afterMs: 0 }]
+  // 문장 카드 화면(2026-11-27)도 분류 화면처럼 서가가 보이지 않는 곳이다: 한 번에 간다
+  if (isBookView(state) || state.screen === 'fields' || state.screen === 'quotes') {
+    return [{ action: { type: 'openBook', index, menu: true }, afterMs: 0 }]
+  }
   const pull: RouteStep['action'] = { type: 'openBook' }
   if (state.screen === 'shelf') {
     if (state.index === index) return [{ action: pull, afterMs: 0 }]

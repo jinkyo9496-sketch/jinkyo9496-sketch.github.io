@@ -1,10 +1,11 @@
 /**
- * 앞표지 그림에서 책마다의 대표색(책 페이지의 바탕색)을 뽑아 `src/data/bookColors.ts`의 내용을 만든다.
+ * 앞표지 그림에서 책마다의 표지색을 뽑아 `src/data/bookColors.ts`에 넣을 줄을 만든다.
+ * 책 페이지의 바탕색은 표지색 그대로가 아니다(2026-11-27): 여기서 뽑은 색(`cover`)에서 `scripts/bgPalette.py`가 정한다.
  * 새 패키지 없이 브라우저의 canvas로 계산한다. 표지가 바뀌면 다시 돌린다.
  *
  * 쓰는 법(개발 서버가 떠 있는 탭의 콘솔에서):
  *   const m = await import('/scripts/extractBookColors.ts')
- *   copy(await m.run())      // 결과(파일 전체)를 클립보드로 → src/data/bookColors.ts에 붙여 넣는다
+ *   copy(await m.run())      // 전 권의 줄을 클립보드로 → 새 권의 줄만 src/data/bookColors.ts에 더한다(전체를 붙이면 정해 둔 바탕색이 표지색으로 되돌아간다)
  *   await m.sheet()          // 전 권의 표지와 뽑힌 색을 한 화면에 늘어놓아 눈으로 확인한다(다시 부르면 닫힌다. 신간만: m.sheet(48, 48))
  * 손으로 고친 값(`OVERRIDES`)은 다시 돌려도 유지된다. 대비(4.5:1)는 여기서 맞춘다(`ensureReadable`).
  *
@@ -97,7 +98,9 @@ export async function run() {
   return rows
     .map(({ no, title, color }) => {
       const raw = color.raw ? `, raw: '${color.raw}'` : ''
-      return `  ${no}: { background: '${color.background}', text: '${color.text}'${raw} }, // ${title}`
+      // 2026-11-27: 책 페이지의 바탕색은 표지색 그대로가 아니다. 여기서는 표지색(cover)을 뽑아 바탕색 자리에도 임시로 적고,
+      // 그 뒤 `python scripts/bgPalette.py`가 낸 권별 추천(docs/배경색-제안.json)을 background·text에 옮겨 적는다
+      return `  ${no}: { background: '${color.background}', text: '${color.text}', cover: '${color.background}'${raw} }, // ${title}`
     })
     .join('\n')
 }

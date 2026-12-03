@@ -202,3 +202,71 @@ describe('floorShadowAt: 줄 전체의 바닥 그림자', () => {
     expect(at(list, x, -H * FLOOR_SHADOW.back)).toBe(0)
   })
 })
+
+describe('빛의 방향 (2026-11-27): 그림자가 빛의 반대쪽으로 기울고, 책이 움직이면 따라 달라진다', () => {
+  /** 한 권만 따로 선 책(줄을 잇는 넓힘이 없다)의 옆으로 d만큼 떨어진 자리의 농도 */
+  const beside = (s: ContactShadow, d: number) => {
+    const edge = Math.abs(s.sin) * s.halfD + Math.abs(s.cos) * s.halfW
+    return { right: shadowAt(s, s.x + edge + d, s.z), left: shadowAt(s, s.x - edge - d, s.z) }
+  }
+  const pulledAt = (x: number) => shadowOf(spinePose(x, { z: H * HOVER_PULL }))
+
+  it('빛은 가운데에서 살짝 왼쪽 위에 있다: 오른쪽의 책은 오른쪽으로, 왼쪽의 책은 왼쪽으로 기운다', () => {
+    expect(FLOOR_SHADOW.lean).toBeGreaterThan(0)
+    expect(shadowOf(spinePose(0)).lean).toBeCloseTo(FLOOR_SHADOW.lean, 6)
+    expect(shadowOf(spinePose(H)).lean).toBeGreaterThan(shadowOf(spinePose(0)).lean)
+    expect(shadowOf(spinePose(-H)).lean).toBeLessThan(0)
+  })
+
+  it('기운 쪽으로는 더 길게, 빛 쪽으로는 더 짧게 번진다', () => {
+    const right = pulledAt(H)
+    const d = right.side * 0.9
+    expect(beside(right, d).right).toBeGreaterThan(beside(right, d).left)
+    expect(beside(right, right.side * (1 + right.lean) * 0.99).right).toBeGreaterThan(0)
+    expect(beside(right, right.side * (1 + right.lean)).right).toBeCloseTo(0, 10)
+    expect(beside(right, right.side * (1 - right.lean)).left).toBeCloseTo(0, 10)
+    const left = pulledAt(-H)
+    expect(beside(left, d).left).toBeGreaterThan(beside(left, d).right)
+  })
+
+  it('책이 좌우로 움직이면 기울기가 끊김 없이 따라 변하고, 한계를 넘지 않는다', () => {
+    let prev = shadowOf(spinePose(-4 * H)).lean
+    for (let x = -4 * H; x <= 4 * H; x += H / 10) {
+      const lean = shadowOf(spinePose(x)).lean
+      expect(lean).toBeGreaterThanOrEqual(prev)
+      expect(lean - prev).toBeLessThan(0.11)
+      expect(Math.abs(lean)).toBeLessThanOrEqual(FLOOR_SHADOW.leanMax)
+      prev = lean
+    }
+    expect(shadowOf(spinePose(4 * H)).lean).toBe(FLOOR_SHADOW.leanMax)
+    expect(shadowOf(spinePose(-4 * H)).lean).toBe(-FLOOR_SHADOW.leanMax)
+  })
+
+  it('뽑힌 책: 줄에서 나온 만큼 그림자가 옆으로 길어진다', () => {
+    const rest = shadowOf(spinePose(H))
+    const half = shadowOf(spinePose(H, { z: H * HOVER_PULL * 0.2 }))
+    const pulled = pulledAt(H)
+    expect(pulled.side).toBeCloseTo(rest.side * (1 + FLOOR_SHADOW.outSide), 6)
+    expect(half.side).toBeGreaterThan(rest.side)
+    expect(half.side).toBeLessThan(pulled.side)
+    // 기울기는 자리가 같으면 같다(뽑혀도 빛의 방향은 그대로다)
+    expect(pulled.lean).toBeCloseTo(rest.lean, 6)
+  })
+
+  it('뽑힌 책의 그림자는 빛의 반대쪽 이웃 책 앞의 바닥에 걸친다', () => {
+    const xs = [0.6, 0.7, 0.8, 0.9, 1].map((k) => k * H)
+    const row = (pull: boolean) => xs.map((x, i) => shadowOf(spinePose(x, pull && i === 2 ? { z: H * HOVER_PULL } : {})))
+    // 뽑힌 책(0.8H)의 오른쪽 이웃(0.9H) 앞, 뽑힌 책이 줄 앞으로 나와 있는 깊이의 가운데
+    const z = (H * HOVER_PULL) / 2
+    expect(at(row(true), 0.9 * H, z)).toBeGreaterThan(at(row(false), 0.9 * H, z) + 0.05)
+    // 빛 쪽(왼쪽) 이웃 앞에는 그보다 덜 걸친다
+    expect(at(row(true), 0.9 * H, z)).toBeGreaterThan(at(row(true), 0.7 * H, z))
+  })
+
+  it('가운데 책·줄의 고르기는 그대로다: 기울어도 책 높이의 15% 안에서 끝나고 1을 넘지 않는다', () => {
+    const s = shadowOf(centrePose())
+    expect(s.side * (1 + Math.abs(s.lean))).toBeLessThan(H * 0.15)
+    const all = [-2, -1, 0, 1, 2].map((k) => shadowOf(spinePose(k * 60)))
+    for (let x = -200; x <= 200; x += 7) for (const z of [-10, 0, 10, 30]) expect(at(all, x, z)).toBeLessThanOrEqual(1)
+  })
+})

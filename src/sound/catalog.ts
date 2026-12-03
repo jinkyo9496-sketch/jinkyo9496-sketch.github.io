@@ -72,6 +72,10 @@ export const SOUNDS = {
   rowEnd: { for: '줄을 끌다 끝 저항에 닿음', file: 'thud', gain: 0.35, minGapMs: 250 },
   bookWhoosh: { for: '책이 책 페이지로 날아감·날아서 돌아옴', file: 'whoosh', gain: 0.6 },
 
+  // ── 문장 카드(2026-11-27) ──
+  // 책장 한 장 넘기는 소리(`pageTurn`)와 같은 음원. 과하면 `file`을 지운다(자리만 남고 소리가 없어진다)
+  cardFlip: { for: '문장 카드 한 장 넘기기', file: 'open', gain: 0.5, minGapMs: 120 },
+
   // ── 웰컴·신간 소개·버튼 ──
   penDot: { for: '서·가·명·강에 점이 찍힘(네 번)', file: 'tik', gain: 0.5 },
   noteFlutter: { for: '신간 소개의 말풍선이 나타남(소리 없음: 편집자 결정)' },

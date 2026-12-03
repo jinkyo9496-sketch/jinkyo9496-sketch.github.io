@@ -566,18 +566,6 @@ describe('전체 메뉴가 열려 있는 동안 물러나는 것들', () => {
     fireEvent.pointerMove(document.body, { clientX: 500, clientY: 300, pointerType: 'mouse' })
     expect(moves()).toBe(before + 1)
   })
-
-  it('그래픽 가속 안내도 조작에서 빠진다(판 아래에 가려진 [ 닫기 ]가 탭 순서에 남지 않는다)', async () => {
-    window.sessionStorage.clear()
-    const user = userEvent.setup()
-    render(<App renderer="nogpu" initial={AT_SHELF} />)
-    const notice = document.querySelector<HTMLElement>('.gpunotice')!
-    expect(notice).not.toHaveAttribute('inert')
-    await user.click(toggle())
-    expect(notice).toHaveAttribute('inert')
-    await user.keyboard('{Escape}')
-    expect(notice).not.toHaveAttribute('inert')
-  })
 })
 
 describe('Menu (혼자 쓸 때)', () => {

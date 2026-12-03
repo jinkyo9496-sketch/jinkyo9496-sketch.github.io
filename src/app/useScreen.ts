@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react'
+import { wheelBelongsToSheet } from '../page/sheetScroll'
 import {
   createWheelStepper,
   dragAxis,
@@ -12,10 +13,12 @@ import {
   BOOK_TURN_MS,
   FIELD_STEP_MS,
   INITIAL_SCREEN,
+  QUOTE_STEP_MS,
   SCREEN_TRANSITION_MS,
   WHEEL_SCREEN_LOCK_MS,
   fieldOf,
   isBookView,
+  quoteOf,
   screenReducer,
   type Screen,
   type ScreenAction,
@@ -74,17 +77,19 @@ type Via = 'focus' | 'none'
 
 /**
  * 화면이 바뀐 뒤 포커스를 받을 요소: 서가는 가운데 책, 인트로는 `[ 서가 보기 ]`(키보드 포커스 때만 보이는 버튼),
- * 신간 소개는 도서명 제목(`tabindex="-1"`, 테두리 없음), 학제별 분류는 글자 다이얼의 지금 학문
+ * 신간 소개는 도서명 제목(`tabindex="-1"`, 테두리 없음), 학제별 분류는 글자 다이얼의 지금 학문,
+ * 문장 카드는 보이지 않는 제목(`tabindex="-1"`, 테두리 없음. 다음 Tab은 카드 아래의 조작부 셋)
  */
 export const FOCUS_AFTER: Record<Screen, string> = {
   intro: '.intro__enter',
   feature: '.feature__title',
   shelf: '.shelf [aria-current="true"]',
   fields: '.fdial [aria-current="true"]',
+  quotes: '.quotes__anchor',
 }
 
 /**
- * 화면(인트로/신간 소개/서가/학제별 분류)과 가운데 책의 상태, 그리고 그 상태를 바꾸는 입력(휠·키보드·세로 쓸기).
+ * 화면(인트로/신간 소개/서가/학제별 분류/문장 카드)과 가운데 책의 상태, 그리고 그 상태를 바꾸는 입력(휠·키보드·세로 쓸기).
  * 규칙은 순수 함수 `screenReducer`에 있고, 여기서는 입력을 action으로 바꾸고 잠금·포커스를 맡는다.
  * `rootRef`는 화면 전체(.app). 돌려주는 `pointer` 핸들러를 그 요소에 붙인다.
  */
@@ -100,6 +105,8 @@ export function useScreen(rootRef: RefObject<HTMLElement | null>, count: number,
   const lockedUntil = useRef(0)
   /** 글자 다이얼(학제별 분류)을 마지막으로 돌린 때. 누르고 있는 키는 `FIELD_STEP_MS`마다 한 칸만 돌린다 */
   const fieldStepAt = useRef(0)
+  /** 문장 카드를 마지막으로 넘긴 때. 누르고 있는 키는 `QUOTE_STEP_MS`마다 한 장만 넘긴다 */
+  const quoteStepAt = useRef(0)
   const wheel = useRef<ReturnType<typeof createWheelStepper> | null>(null)
   /**
    * ←/→ 키를 누르고 있어 책장이 계속 지나가는 중인지. 이 동안 서가는 책을 한 권씩 펼치지 않고
@@ -157,6 +164,7 @@ export function useScreen(rootRef: RefObject<HTMLElement | null>, count: number,
         wheel.current?.lock(ms)
       }
       if (fieldOf(next) !== fieldOf(prev)) fieldStepAt.current = Date.now()
+      else if (next.screen === 'quotes' && quoteOf(next) !== quoteOf(prev)) quoteStepAt.current = Date.now()
       live.current = next
       setState(next)
       // 책이 천천히 나오던 중에 다시 움직이면 원래 속도로 돌아간다
@@ -262,6 +270,11 @@ export function useScreen(rootRef: RefObject<HTMLElement | null>, count: number,
       target?.focus({ preventScroll: true })
       return
     }
+    // 문장 카드에서 연 책 페이지를 닫았다: 문장 카드 화면의 보이지 않는 제목으로(다음 Tab은 조작부)
+    if (!bookOpen && state.screen === 'quotes') {
+      root?.querySelector<HTMLElement>(FOCUS_AFTER.quotes)?.focus({ preventScroll: true })
+      return
+    }
     if (state.screen !== 'shelf') return
     const selector = bookOpen ? '.bookpage__title' : '.shelf [aria-current="true"]'
     root?.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true })
@@ -290,6 +303,8 @@ export function useScreen(rootRef: RefObject<HTMLElement | null>, count: number,
       if (e.repeat && screenReducer(live.current, action, count).screen !== live.current.screen) return
       // 학제별 분류: 누르고 있으면 글자 다이얼이 이어서 돌되, 걸음 사이 최소 간격을 지킨다
       if (e.repeat && live.current.screen === 'fields' && now - fieldStepAt.current < FIELD_STEP_MS) return
+      // 문장 카드: 누르고 있으면 카드가 이어서 넘어가되, 걸음 사이 최소 간격을 지킨다
+      if (e.repeat && live.current.screen === 'quotes' && now - quoteStepAt.current < QUOTE_STEP_MS) return
       if (e.repeat && live.current.screen === 'shelf' && !onBookPage && GLIDE_KEYS.includes(e.key)) {
         // 누르고 있는 동안: 한 권씩 펼치지 않고 지나간다. 반복이 끊기면 멈춘 책을 펼친다
         if (glide.current.timer) clearTimeout(glide.current.timer)
@@ -333,17 +348,21 @@ export function useScreen(rootRef: RefObject<HTMLElement | null>, count: number,
       if (live.current !== before && isBookView(live.current)) return BOOK_TURN_MS
       // 학제별 분류: 글자 다이얼이 한 칸 돌았다. 같은 손짓의 나머지는 버리고, 계속 굴리면 이 간격으로 이어서 돈다
       if (live.current !== before && live.current.screen === 'fields') return FIELD_STEP_MS
-      return undefined // 더 갈 곳이 없다(인트로의 위, 마지막 학문의 아래, 분류 화면의 다이얼 밖에서 아래, 끝 권의 책 페이지)
+      return undefined // 더 갈 곳이 없다(인트로의 위, 문장 카드의 아래, 끝 권의 책 페이지)
     })
     wheel.current = stepper
     // 학제별 분류: 가로 휠(트랙패드의 좌우 쓸기)은 다이얼을 돌리지 않는다. 책 줄을 넘기는 것은 책 자리의 몫이다
     // (`fields3d/FieldBooks3D`). 브라우저의 뒤로 가기 손짓이 되지 않게 막되, 평면 표지 줄의 가로 스크롤은 그대로 둔다
     const onWheel = (e: WheelEvent) => {
       const sideways = Math.abs(e.deltaX) > Math.abs(e.deltaY)
-      if (sideways && live.current.screen === 'fields' && !e.ctrlKey && !isModalOpen()) {
+      // 문장 카드에서도 가로 휠은 화면을 옮기지 않는다(카드도 넘기지 않는다: 관성이 긴 손짓 하나에 여러 장이 넘어간다)
+      const side = live.current.screen === 'fields' || live.current.screen === 'quotes'
+      if (sideways && side && !e.ctrlKey && !isModalOpen()) {
         if (!(e.target instanceof Element && e.target.closest('.fcovers'))) e.preventDefault()
         return
       }
+      // 책 페이지의 글 칸(내지 한 장): 글이 종이보다 길면 종이 위의 휠은 글을 내린다(권을 넘기지 않는다)
+      if (wheelBelongsToSheet(e.target)) return
       overDial = e.target instanceof Element && e.target.closest('.fdial') !== null
       stepper.onWheel(e)
     }
@@ -367,7 +386,7 @@ export function useScreen(rootRef: RefObject<HTMLElement | null>, count: number,
         if (e.pointerType === 'mouse' && e.button !== 0) return
         if (isModalOpen()) return
         // 화면의 본문에서 시작한 것만(헤더·하단 바 글자를 끄는 것은 아니다). 영상 위에서 끄는 것은 그 조작부의 것이다
-        if (!(e.target instanceof Element) || !e.target.closest('.intro, .feature, .stage, .fields')) return
+        if (!(e.target instanceof Element) || !e.target.closest('.intro, .feature, .stage, .fields, .quotes')) return
         if (e.target.closest('video')) return
         swipe.current = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, axis: null }
       },

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { chooseRenderer, detectWebGL, needsAccelerationNotice, rendererFromQuery } from '../src/shelf3d/renderer'
+import { accelerationOff, chooseRenderer, detectWebGL, rendererFromQuery } from '../src/shelf3d/renderer'
 
 const ok = { ok: true } as const
 const broken = { ok: false, reason: 'WebGL2 컨텍스트를 만들 수 없음', cause: 'no-context' } as const
@@ -51,48 +51,28 @@ describe('chooseRenderer', () => {
   })
 })
 
-describe('needsAccelerationNotice: 그래픽 가속을 켜 달라는 안내를 보이는가', () => {
-  const pick = (input: Partial<Parameters<typeof chooseRenderer>[0]>) =>
-    chooseRenderer({ forced: 'auto', webgl: ok, width: 1440, ...input })
-
-  it('shows on a wide screen that fell back because no WebGL2 context could be made', () => {
-    expect(needsAccelerationNotice(pick({ webgl: broken }))).toBe(true)
-    expect(needsAccelerationNotice(pick({ webgl: broken, width: 900 }))).toBe(true)
+describe('accelerationOff: 그래픽 가속이 꺼져 있어 사이트를 띄우지 않는가', () => {
+  it('is true where no WebGL2 context can be made, or only a software renderer is on offer', () => {
+    expect(accelerationOff('auto', broken)).toBe(true)
+    expect(accelerationOff('auto', softOnly)).toBe(true)
   })
 
-  it('shows when only a software renderer is on offer', () => {
-    expect(needsAccelerationNotice(pick({ webgl: softOnly }))).toBe(true)
+  it('is false where the WebGL shelf can be drawn', () => {
+    expect(accelerationOff('auto', ok)).toBe(false)
   })
 
-  it('does not show where the WebGL shelf is drawn', () => {
-    expect(needsAccelerationNotice(pick({}))).toBe(false)
-    expect(needsAccelerationNotice(pick({ forced: 'webgl', webgl: broken }))).toBe(false)
+  it('is false where the browser has no WebGL2 at all, or where making the context threw (turning acceleration on would not help for sure)', () => {
+    expect(accelerationOff('auto', noApi)).toBe(false)
+    expect(accelerationOff('auto', { ok: false, reason: '오류', cause: 'error' })).toBe(false)
   })
 
-  it('does not show on a narrow screen (the CSS shelf is the intended layout there)', () => {
-    expect(needsAccelerationNotice(pick({ width: 899 }))).toBe(false)
-    expect(needsAccelerationNotice(pick({ width: 899, webgl: broken }))).toBe(false)
-    expect(needsAccelerationNotice(pick({ width: 600, webgl: softOnly }))).toBe(false)
+  it('is false when a renderer was forced (?shelf=css, ?shelf=webgl)', () => {
+    expect(accelerationOff('css', broken)).toBe(false)
+    expect(accelerationOff('webgl', broken)).toBe(false)
   })
 
-  it('does not show when the CSS shelf was forced (?shelf=css)', () => {
-    expect(needsAccelerationNotice(pick({ forced: 'css' }))).toBe(false)
-    expect(needsAccelerationNotice(pick({ forced: 'css', webgl: broken }))).toBe(false)
-  })
-
-  it('does not show after a runtime failure (a lost context or a bundle that did not load may not be about acceleration)', () => {
-    expect(needsAccelerationNotice(pick({ failure: '컨텍스트를 잃음' }))).toBe(false)
-    expect(needsAccelerationNotice(pick({ failure: 'WebGL 서가 묶음을 받지 못함' }))).toBe(false)
-  })
-
-  it('does not show where the browser has no WebGL2 at all, or where making the context threw (turning acceleration on would not help for sure)', () => {
-    expect(needsAccelerationNotice(pick({ webgl: noApi }))).toBe(false)
-    expect(needsAccelerationNotice(pick({ webgl: { ok: false, reason: '오류', cause: 'error' } }))).toBe(false)
-  })
-
-  it('shows for the pretend case (nogpu) on a wide screen only', () => {
-    expect(needsAccelerationNotice(pick({ forced: 'nogpu' }))).toBe(true)
-    expect(needsAccelerationNotice(pick({ forced: 'nogpu', width: 800 }))).toBe(false)
+  it('is true for the pretend case (nogpu), on any machine', () => {
+    expect(accelerationOff('nogpu', ok)).toBe(true)
   })
 })
 

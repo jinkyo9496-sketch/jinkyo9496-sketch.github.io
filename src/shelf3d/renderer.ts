@@ -6,13 +6,13 @@
 export type Renderer = 'css' | 'webgl'
 /**
  * 'auto'(기본): 쓸 수 있으면 WebGL, 아니면 CSS. 'css'·'webgl'은 강제(테스트, `?shelf=css`).
- * 'nogpu'는 확인용: 'auto'와 같되 이 기기에 그래픽 가속이 없는 것처럼 군다(가속 안내를 띄워 볼 때. 개발 서버의 `?shelf=nogpu`)
+ * 'nogpu'는 확인용: 이 기기에 그래픽 가속이 없는 것처럼 군다(가속을 켜 달라는 큰 안내를 띄워 볼 때. 개발 서버의 `?shelf=nogpu`)
  */
 export type RendererChoice = Renderer | 'auto' | 'nogpu'
 
 /**
  * WebGL 서가를 쓸 수 없는 까닭의 갈래: WebGL2 API가 아예 없음 / 컨텍스트를 만들 수 없음 / 소프트웨어 렌더러뿐 / 만드는 중 오류.
- * 가운데 둘이 "그래픽 가속이 꺼져 있다"로 볼 수 있는 경우다
+ * 가운데 둘이 "그래픽 가속이 꺼져 있다"로 보는 경우다(`accelerationOff`: 사이트를 띄우지 않는다)
  */
 export type WebGLCause = 'no-api' | 'no-context' | 'software' | 'error'
 /** CSS 서가로 물러난 까닭의 갈래: 위의 넷, 화면 폭이 좁음(의도한 배치), 그리다가 난 문제(컨텍스트를 잃음·묶음을 받지 못함) */
@@ -57,18 +57,20 @@ export function chooseRenderer({ forced, webgl, width, failure }: RendererInput)
 }
 
 /**
- * 그래픽 가속을 켜 달라는 안내(`chrome/GpuNotice`)를 보이는가: 화면 폭은 충분한데 그래픽 가속을 쓸 수 없어서
- * (WebGL2 컨텍스트를 만들 수 없음 / 소프트웨어 렌더러뿐) CSS 서가로 물러났을 때만.
- * 보이지 않는 경우: WebGL 서가, 폭 900px 미만, 강제한 CSS 서가, 그리다가 난 문제(컨텍스트를 잃음·묶음을 받지 못함),
- * WebGL2가 아예 없는 브라우저, 컨텍스트를 만들다 난 오류. 뒤의 셋은 가속을 켜도 나아진다고 말할 수 없다.
+ * 그래픽 가속이 꺼져 있어 사이트를 띄우지 않는가(2026-11-26. 그때는 App이 큰 안내 `chrome/GpuWall`만 그린다).
+ * 참: WebGL2 컨텍스트를 만들 수 없음 / 소프트웨어 렌더러뿐, 그리고 그 흉내(`nogpu`). 화면 폭은 보지 않는다.
+ * 거짓: 강제로 고른 서가(`?shelf=css`·`?shelf=webgl`), WebGL2가 아예 없는 브라우저, 컨텍스트를 만들다 난 오류
+ * (뒤의 둘은 가속을 켜도 나아진다고 말할 수 없다: 전처럼 CSS 서가로 물러난다).
  */
-export function needsAccelerationNotice({ renderer, cause }: RendererPick): boolean {
-  return renderer === 'css' && (cause === 'no-context' || cause === 'software')
+export function accelerationOff(forced: RendererChoice, webgl: WebGLSupport): boolean {
+  if (forced === 'css' || forced === 'webgl') return false
+  const support = forced === 'nogpu' ? PRETEND_NO_GPU : webgl
+  return !support.ok && (support.cause === 'no-context' || support.cause === 'software')
 }
 
 /**
  * 주소의 `?shelf=css` / `?shelf=webgl`로 그리는 방식을 고를 수 있다(확인·비교용).
- * 개발 서버(`dev`)에서는 `?shelf=nogpu`도 듣는다: 그래픽 가속이 없는 기기를 흉내 내 가속 안내를 띄워 본다.
+ * 개발 서버(`dev`)에서는 `?shelf=nogpu`도 듣는다: 그래픽 가속이 없는 기기를 흉내 내 큰 안내를 띄워 본다.
  */
 export function rendererFromQuery(search: string, dev = false): RendererChoice {
   const value = new URLSearchParams(search).get('shelf')

@@ -138,6 +138,33 @@ export function FieldBooks3D({
     })
   }, [])
 
+  // ── 양 끝의 넘기기 버튼: 오른쪽 끝의 `>`는 넘길 책이 남아 있는 동안만, 왼쪽 끝의 `<`는 넘긴 뒤에만 있다
+  // (가고 있는 목표가 끝·처음이면 바로 거둔다) ──
+  const nextRef = useRef<HTMLButtonElement>(null)
+  const prevRef = useRef<HTMLButtonElement>(null)
+  const [more, setMore] = useState(false)
+  const [back, setBack] = useState(false)
+  /** 버튼이 없어지며 포커스를 끝의 책에 넘기는 중: 그 포커스는 줄을 넘기지 않는다(가던 목표를 덮지 않는다) */
+  const handing = useRef(false)
+  const syncMore = useCallback(() => {
+    const max = live.current.row?.max ?? 0
+    const at = motion.current.target ?? motion.current.pos
+    const ahead = max > 0 && at < max - 0.5
+    const behind = max > 0 && at > 0.5
+    // 포커스를 쥔 채 없어지면 포커스가 사라진다: `>`는 마지막 책으로, `<`는 첫 책으로 넘긴다
+    const focused = document.activeElement
+    const heir = !ahead && nextRef.current && nextRef.current === focused ? -1 : !behind && prevRef.current && prevRef.current === focused ? 0 : null
+    if (heir !== null) {
+      handing.current = true
+      Array.from(listRef.current?.querySelectorAll<HTMLElement>('.fbooks3d__book') ?? [])
+        .at(heir)
+        ?.focus({ preventScroll: true })
+      handing.current = false
+    }
+    setMore(ahead)
+    setBack(behind)
+  }, [])
+
   const stopMotion = useCallback(() => {
     cancelAnimationFrame(frame.current.id)
     frame.current.id = 0
@@ -148,11 +175,12 @@ export function FieldBooks3D({
     (next: ScrollMotion) => {
       const moved = next.pos !== motion.current.pos
       motion.current = next
+      syncMore()
       if (!moved) return
       sceneRef.current?.setScroll(next.pos)
       placeButtons()
     },
-    [placeButtons],
+    [placeButtons, syncMore],
   )
 
   /** 남은 움직임(관성, 끝에서 되돌아옴, 목표로 가기)을 멈출 때까지 프레임마다 보낸다 */
@@ -176,9 +204,10 @@ export function FieldBooks3D({
     (target: number) => {
       if (Math.abs(target - motion.current.pos) < 0.5 && motion.current.target === null) return
       motion.current = { ...motion.current, target }
+      syncMore()
       runMotion()
     },
-    [runMotion],
+    [runMotion, syncMore],
   )
   useEffect(() => stopMotion, [stopMotion])
 
@@ -211,6 +240,7 @@ export function FieldBooks3D({
           motion.current = { pos, vel: 0, target: null }
           live.current.row = next
           setRow(next)
+          syncMore()
         },
       })
     } catch {
@@ -250,10 +280,12 @@ export function FieldBooks3D({
       sceneRef.current = null
       setScene(null)
       setRow(null)
+      setMore(false)
+      setBack(false)
       created.dispose()
       canvas.remove()
     }
-  }, [wanted, createScene, stopMotion])
+  }, [wanted, createScene, stopMotion, syncMore])
 
   // ── 치수: 책 자리의 크기와, 화면 전체를 덮는 캔버스 안에서 책 자리가 놓인 자리를 장면에 알린다 ──
   // 캔버스는 이 화면(`.screen`) 전체를 덮는다: 날아가는 책이 책 자리 밖(책 페이지에서 책이 떠 있는 자리)까지 간다.
@@ -437,6 +469,7 @@ export function FieldBooks3D({
     if (max <= 0) return
     const vel = release ? releaseVelocity(d.samples, performance.now()) : 0
     motion.current = { pos: motion.current.pos, vel, target: null }
+    syncMore()
     runMotion()
   }
   /** 끄는 줄이 끝을 넘어 저항에 닿아 있는가(닿는 순간 한 번만 소리 자리 `rowEnd`를 부른다. 2026-11-25 효과음) */
@@ -451,6 +484,7 @@ export function FieldBooks3D({
       // 흐르던 줄은 잡는 순간 그 자리에서 멈춘다
       stopMotion()
       motion.current = { pos: motion.current.pos, vel: 0, target: null }
+      syncMore()
       drag.current = {
         id: e.pointerId,
         x: e.clientX,
@@ -505,7 +539,7 @@ export function FieldBooks3D({
     },
     onClick: (e: ReactMouseEvent<HTMLDivElement>) => {
       // 책 버튼에서 온 클릭(키보드의 Enter·Space)은 그 버튼이 처리한다
-      if (e.target instanceof Element && e.target.closest('.fbooks3d__book')) return
+      if (e.target instanceof Element && e.target.closest('.fbooks3d__book, .fbooks3d__next, .fbooks3d__prev')) return
       if (dragged.current) {
         dragged.current = false
         return
@@ -539,14 +573,36 @@ export function FieldBooks3D({
   /** 화면 밖(스크롤로 가려진) 책에 포커스가 가면 그 책이 보이게 줄을 넘긴다 */
   const revealBook = (i: number) => {
     const { row: now, width } = live.current
-    if (!now || now.max <= 0 || width <= 0) return
+    if (handing.current || !now || now.max <= 0 || width <= 0) return
     const at = sceneRef.current?.bookBox(i)
     if (at) glideTo(revealScroll(motion.current.pos, at, width, now.max))
+  }
+
+  /** `>`·`<`: 줄을 한 권 넘긴다(→·← 키와 같다). 가던 목표가 있으면 거기서 한 권 더 */
+  const stepBy = (by: 1 | -1) => {
+    const { row: now } = live.current
+    if (!now || now.max <= 0 || isModalOpen()) return
+    glideTo(stepTarget(motion.current.target ?? motion.current.pos, by, now.stops, now.max))
+  }
+  /** 버튼 위의 포인터는 줄을 잡거나 아래의 책을 건드리지 않는다(책이 살짝 도는 반응도 거둔다) */
+  const apart = (e: ReactPointerEvent<HTMLButtonElement>) => e.stopPropagation()
+  const edge = {
+    type: 'button' as const,
+    onPointerDown: apart,
+    onPointerMove: apart,
+    onPointerUp: apart,
+    onPointerEnter: (e: ReactPointerEvent<HTMLButtonElement>) => {
+      e.currentTarget.parentElement!.dataset.over = ''
+      sceneRef.current?.setHover(null)
+    },
   }
 
   return (
     <div ref={rootRef} className="fbooks3d" data-grab={draggable ? '' : undefined} {...pointer}>
       <div ref={hostRef} className="fbooks3d__canvas" data-flight={flight ?? undefined} aria-hidden="true" />
+      {back && flight === null && (
+        <button ref={prevRef} className="fbooks3d__prev" aria-label="앞의 책 보기" onClick={() => stepBy(-1)} {...edge} />
+      )}
       <ol ref={listRef} className="fbooks3d__books" aria-label={`${field.name}의 책`}>
         {books.map((book, i) => (
           <li key={book.no} data-no={book.no}>
@@ -561,6 +617,9 @@ export function FieldBooks3D({
           </li>
         ))}
       </ol>
+      {more && flight === null && (
+        <button ref={nextRef} className="fbooks3d__next" aria-label="다음 책 보기" onClick={() => stepBy(1)} {...edge} />
+      )}
     </div>
   )
 }

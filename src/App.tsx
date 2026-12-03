@@ -7,15 +7,16 @@ import {
   fieldOf,
   isBookView,
   isWelcome,
+  quoteOf,
   type Screen,
   type ScreenAction,
   type ScreenState,
 } from './app/screen'
 import { useBookHash } from './app/useBookHash'
-import { FOCUS_AFTER, STEP_MOVE_MS, shelfMoveMs, useScreen, type RouteStep } from './app/useScreen'
+import { STEP_MOVE_MS, shelfMoveMs, useScreen, type RouteStep } from './app/useScreen'
 import { TitleBand } from './band/TitleBand'
 import { BottomBar } from './chrome/BottomBar'
-import { GpuNotice } from './chrome/GpuNotice'
+import { GpuWall } from './chrome/GpuWall'
 import { Header } from './chrome/Header'
 import './chrome/chrome.css'
 import type { Blurb } from './data/blurbs'
@@ -39,12 +40,15 @@ import { useLineup } from './intro/useLineup'
 import { useLogoFlight } from './intro/useLogoFlight'
 import { usePeek } from './intro/usePeek'
 import { BookPage } from './page/BookPage'
+import { Quotes } from './quotes/Quotes'
 import { Shelf } from './shelf/Shelf'
 import { stepIndex } from './shelf/useShelfNavigation'
 import { pagePointerTurn, type PageView } from './shelf3d/motion'
 import type { RendererChoice } from './shelf3d/renderer'
 import type { SceneFactory } from './shelf3d/sceneTypes'
-import { useShelfRenderer } from './shelf3d/useShelfRenderer'
+import { accelerationOff } from './shelf3d/renderer'
+import { watchTabbing } from './app/tabbing'
+import { useShelfRenderer, webglSupport } from './shelf3d/useShelfRenderer'
 import { useSoundCues } from './sound/useSoundCues'
 
 interface Props {
@@ -54,7 +58,7 @@ interface Props {
   initial?: ScreenState
   /**
    * 서가를 무엇으로 그릴지. 'auto'(기본): WebGL을 쓸 수 있는 넓은 화면이면 WebGL 서가, 아니면 CSS 서가.
-   * 'css' / 'webgl'은 강제(테스트, 주소의 `?shelf=css`). 'nogpu'는 그래픽 가속이 없는 기기 흉내(가속 안내 확인용).
+   * 'css' / 'webgl'은 강제(테스트, 주소의 `?shelf=css`). 'nogpu'는 그래픽 가속이 없는 기기 흉내(사이트 대신 뜨는 큰 안내 확인용).
    */
   renderer?: RendererChoice
   /** WebGL 장면을 만드는 함수(테스트에서 가짜 장면을 넣는다). 주지 않으면 three 장면 */
@@ -113,10 +117,23 @@ const anyDialogOpen = () => document.querySelector('dialog[open]') !== null
 /** 가려진 화면에 주는 속성: 포커스·클릭·읽기에서 모두 뺀다 */
 const offScreen = (hidden: boolean) => ({ inert: hidden, 'aria-hidden': hidden || undefined })
 
-export default function App({ blurbs, initial, renderer = 'auto', createScene, createFieldsScene }: Props) {
+/**
+ * 그래픽 가속이 꺼진 환경에서는 사이트를 띄우지 않고 가속을 켜 달라는 큰 안내만 그린다(2026-11-26 편집자 요청).
+ * 판정은 뜰 때 한 번(`shelf3d/renderer.ts`의 `accelerationOff`). 사이트(`Site`)는 그때 만들어지지 않는다:
+ * 입력·소리·three 묶음·그림을 받지 않는다.
+ */
+export default function App(props: Props) {
+  const forced = props.renderer ?? 'auto'
+  const [blocked] = useState(() => accelerationOff(forced, forced === 'auto' ? webglSupport() : { ok: true }))
+  return blocked ? <GpuWall /> : <Site {...props} />
+}
+
+function Site({ blurbs, initial, renderer = 'auto', createScene, createFieldsScene }: Props) {
   // 화면(인트로/신간 소개/서가/학제별 분류)과 현재 책 상태는 App이 가진다. 규칙은 `app/screen.ts`.
   // 주소가 책 페이지(`#/book/N`)를 가리키면 그 책의 페이지에서 시작한다.
   const rootRef = useRef<HTMLDivElement>(null)
+  // 책의 포커스 테두리는 Tab으로 다닐 때만 그린다(`app/tabbing.ts`)
+  useEffect(() => watchTabbing(), [])
   const [first] = useState(() => initial ?? screenFromHash(window.location.hash, books.length) ?? undefined)
   const { state, apply, applyWhenFree, lock, unlock, pointer, gliding, glidePace, settling } = useScreen(rootRef, books.length, first)
   useBookHash(state, apply, books.length)
@@ -159,7 +176,8 @@ export default function App({ blurbs, initial, renderer = 'auto', createScene, c
   // 서가가 보이지 않는 동안(학제별 분류), 그리고 거기서 돌아오기 시작하는 첫 순간까지는 책이 움직이는 전환을 끈다.
   // 다른 화면에서 책을 골라 올 때(주소의 책 번호 등) 책들이 미끄러지지 않고 제자리에서 나타난다.
   // 웰컴 화면에서는 끄지 않는다(2026-11-24): 서가의 책 머리가 비치고, 웰컴과 서가를 오갈 때 책이 꽂히고 밀리는 것이 보여야 한다.
-  const away = screen === 'fields'
+  // 문장 카드 화면(2026-11-27)도 서가가 보이지 않는 곳이다
+  const away = screen === 'fields' || screen === 'quotes'
   const [arriving, setArriving] = useState(away)
   useEffect(() => {
     if (away) {
@@ -269,7 +287,10 @@ export default function App({ blurbs, initial, renderer = 'auto', createScene, c
         // 책 페이지의 모습(`data-page`)은 그대로 둔다: 캔버스가 겹쳐 넘어올 때까지 아무것도 움직이지 않는다
         setFlight(spread > 0 ? 'settle' : 'depart')
         setReturns({ count: returns.count + 1, waitMs: spread > 0 ? PAGE_SHUT_MS : 0 })
-      } else setPageEntry(pageOpen && origin === 'fields' ? 'direct' : 'open')
+      } else {
+        // 문장 카드에서 연 책 페이지(2026-11-27)도 전환 없이 다 차려진 채 열린다(`direct`): 책을 날리지 않고 화면이 서가 자리로 옮겨 간다
+        setPageEntry(pageOpen && origin !== 'shelf' ? 'direct' : 'open')
+      }
       if (pageOpen) {
         setPageOpens(pageOpens + 1)
         setPageOrigin(origin)
@@ -502,6 +523,21 @@ export default function App({ blurbs, initial, renderer = 'auto', createScene, c
     setDetailOpen(true)
   }
 
+  /**
+   * 문장 카드의 `자세히 보기`를 눌렀다(2026-11-27): 그 책의 상세로 간다. WebGL 서가면 책 페이지(닫으면 보던
+   * 문장 카드로 돌아온다: `from: 'quotes'`. 책이 날아가는 전환 없이 화면이 서가 자리로 옮겨 간다), CSS 서가면 분류 화면의
+   * 평면 표지처럼 상세 창(화면과 서가의 책은 그대로, 닫히면 누른 버튼으로 포커스)
+   */
+  const openBookFromQuotes = (no: number, opener: HTMLElement) => {
+    if (!webgl) {
+      openDetailFromFields(no, opener)
+      return
+    }
+    const i = books.findIndex((book) => book.no === no)
+    if (i < 0 || anyDialogOpen()) return
+    apply({ type: 'openBook', index: i, from: 'quotes' })
+  }
+
   // 닫히면 연 곳으로 포커스를 돌려준다. 서가의 책에서 열었다면 지금의 가운데 책으로
   // (상세 안에서 책을 넘겼을 수 있고, 가운데 책만 탭 순서에 있다). 분류 화면의 표지에서 열었다면 그 표지로.
   const closeDetail = () => {
@@ -512,15 +548,6 @@ export default function App({ blurbs, initial, renderer = 'auto', createScene, c
     const shelf = opener?.closest('.shelf')
     const target = shelf ? shelf.querySelector<HTMLElement>('[aria-current="true"]') : opener
     target?.focus({ preventScroll: true })
-  }
-
-  /**
-   * 그래픽 가속 안내를 닫는다: 포커스가 그 안(닫기 버튼)에 있었으면 지금 화면에서 포커스를 받는 곳으로 옮긴다
-   * (버튼이 사라지며 포커스가 문서 밖으로 떨어지지 않게). 화면을 바꿀 때와 같은 자리다(`FOCUS_AFTER`)
-   */
-  const leaveNotice = () => {
-    if (!document.activeElement?.closest('.gpunotice')) return
-    rootRef.current?.querySelector<HTMLElement>(FOCUS_AFTER[screen])?.focus({ preventScroll: true })
   }
 
   return (
@@ -567,9 +594,7 @@ export default function App({ blurbs, initial, renderer = 'auto', createScene, c
         onShelf={() => goFromMenu({ type: 'jumpTo', screen: 'shelf' })}
         onBook={openBookFromMenu}
       />
-      {/* 그래픽 가속을 쓸 수 없어 CSS 서가로 물러났다: 가속을 켜 달라고 헤더 아래 한 줄로 알린다(어느 화면에서든 보인다) */}
-      {shelfRenderer.accelerationOff && <GpuNotice onDismiss={leaveNotice} inert={menuOpen} />}
-      {/* 세 자리(웰컴 자리 · 서가 · 학제별 분류)가 위아래로 붙어 함께 움직인다(페이지 스크롤이 아니라 transform). 보이지 않는 화면은 inert */}
+      {/* 네 자리(웰컴 자리 · 서가 · 학제별 분류 · 문장 카드)가 위아래로 붙어 함께 움직인다(페이지 스크롤이 아니라 transform). 보이지 않는 화면은 inert */}
       {/* 책이 날아가는 동안에는 분류 화면을 그대로 보이고, 닿으면 전환 없이(data-snap) 서가 자리로 바꾼다 */}
       {/* 돌아갈 때는 거꾸로: 분류 화면의 캔버스가 다 겹쳐 넘어올 때까지 서가 자리(책 페이지)를 보이다가 전환 없이 바꾼다 */}
       {/* 신간 소개는 웰컴과 같은 자리다(`data-place`): 화면이 밀려 올라가지 않고 아래에 서가의 책 머리가 그대로 비친다 */}
@@ -694,6 +719,19 @@ export default function App({ blurbs, initial, renderer = 'auto', createScene, c
             createBooksScene={createFieldsScene}
             onOpenBook={openBookFromFields}
             onOpenDetail={openDetailFromFields}
+          />
+        </div>
+        {/* 문장 카드(2026-11-27): 맨 아래 화면. 온전히 한 화면 아래에 있다(분류 화면에 비치지 않는다: 2차) */}
+        <div className="screen screen--quotes" data-screen-name="quotes" {...offScreen(screen !== 'quotes')}>
+          <Quotes
+            // 문장 전체가 한 더미다(학문과 상관없다). 몇 번째 장인지는 화면을 오가도 남는다(`app/screen.ts`의 `quote`)
+            index={quoteOf(state)}
+            active={screen === 'quotes'}
+            // 문장 카드 화면에서 next·prev는 카드를 한 장 넘긴다(끝에서 처음으로 돈다)
+            onPrev={prev}
+            onNext={next}
+            onOpenBook={openBookFromQuotes}
+            blurbs={blurbs}
           />
         </div>
       </div>

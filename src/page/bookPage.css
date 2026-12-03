@@ -4,7 +4,7 @@
  * 둥근 모서리·그라데이션 없음. 글꼴은 Pretendard 하나, 크기와 굵기로만 위계를 준다.
  */
 .bookpage {
-  /* 책의 대표색 위에서는 옅은 먹(--ink-2)이 읽힌다는 보장이 없다: 글은 모두 그 페이지의 글자색으로 쓴다 */
+  /* 책의 대표색 위에서는 옅은 먹(--ink-2)이 읽힌다는 보장이 없다: 종이 밖의 것(다이얼, 포커스 선)은 모두 그 페이지의 글자색으로 쓴다. 오른쪽의 글은 종이(.bookpage__sheet) 위의 먹이다 */
   --ink-2: var(--ink);
   /* 글이 들어오기를 기다리는 시간: 서가에서 열렸을 때는 책이 자리를 잡은 뒤 */
   --text-wait: 2080ms;
@@ -28,23 +28,49 @@
 }
 
 /*
- * ── 오른쪽 글: 화면 폭의 62%에서 시작해 세로 가운데 ───────────────
- * 왼쪽 62%는 책의 자리다(나중에 책을 펼치면 표지 폭의 두 배를 쓴다). motion.ts의 PAGE.textFrom과 같은 값.
+ * ── 오른쪽 글: 내지 한 장(2026-11-27) ───────────────────────────
+ * 글 칸은 화면 반쪽의 색 면이 아니라 책 옆에 놓인 종이 한 장이다. 위와 오른쪽에 여백을 두어 책의 대표색이 둘레로 보이고,
+ * 아래는 화면 밖으로 이어진다. 종이 안에서는 --paper·--ink가 책의 대표색이 아니라 본문 종이와 먹이다(어느 권에서나 같은 모습).
+ * 왼쪽 끝은 제목 띠가 잘리는 자리(화면의 60%)에서 32px 띄운 곳이다: 띠에 바로 붙지 않는다. 펼친 책(가운데 30.7%, 폭은 표지의 두 배)과 더미의 옆면은 58%쯤까지 온다.
+ * 폭은 600px까지이고(넓은 화면에서는 오른쪽이 비워진다), 좁은 화면에서는 화면 오른쪽 끝의 28px 안쪽까지다.
+ * 글은 종이 안의 상자(.bookpage__column)에서만 스크롤된다(휠의 규칙은 sheetScroll.ts). 스크롤 막대도, 읽은 만큼을 알리는 선도 그리지 않는다(2026-11-27 편집자 요청으로 선을 없앴다).
  */
-.bookpage__column {
-  position: relative;
-  display: grid;
-  align-content: center;
-  min-height: 0;
-  margin-left: 62%;
-  padding: 24px max(var(--page-pad), 3vw) 24px 0;
-  overflow: hidden auto;
+.bookpage__sheet {
+  --paper: var(--leaf-paper);
+  --ink: var(--shelf-ink);
+  --ink-2: var(--shelf-ink-2);
+  position: absolute;
+  top: 28px;
+  bottom: 0;
+  /* 제목 띠가 잘리는 자리(index.css의 --book-right, 화면 폭의 60%)에서 32px 띄운다 */
+  left: calc(var(--book-right, 60%) + 32px);
+  /* 40% - 60px = 왼쪽 틈 32px + 오른쪽 여백 28px을 뺀 폭 */
+  width: min(600px, calc(40% - 60px));
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 24px 48px var(--shadow);
   pointer-events: auto;
+  animation: bookpage-fade 320ms linear var(--text-wait) both;
+}
+
+.bookpage__column {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: start;
+  padding: 48px 36px 96px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.bookpage__column::-webkit-scrollbar {
+  display: none;
 }
 
 .bookpage__text {
   grid-area: 1 / 1;
-  max-width: 36em;
+  min-width: 0;
   font-size: 16px;
 }
 
@@ -62,7 +88,7 @@
 
 .bookpage__title {
   margin-top: 2px;
-  /* 글 칸이 좁으므로(화면 폭의 30%쯤) 제목도 그에 맞춘다 */
+  /* 글 칸이 좁으므로(화면 폭의 40%에서 여백을 뺀 폭) 제목도 그에 맞춘다 */
   font-size: clamp(26px, 2.5vw, 40px);
   font-weight: 700;
   line-height: 1.2;
@@ -78,7 +104,7 @@
 }
 
 .bookpage__subtitle {
-  margin-top: 30px;
+  margin-top: 22px;
   font-size: clamp(17px, 1.45vw, 21px);
   font-weight: 500;
   line-height: 1.5;
@@ -86,14 +112,49 @@
   word-break: keep-all;
 }
 
+/*
+ * 이름표가 붙은 줄(책 소개, 편집자의 한 마디, 목차, 저자 소개, 자세히 보기): 위에 가는 선 하나, 왼쪽 좁은 칸에 이름표(방주), 오른쪽에 글.
+ * 글이 없는 줄은 두지 않는다(BookPage.tsx).
+ */
+.bookpage__row {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  column-gap: 16px;
+  margin-top: 40px;
+  padding-top: 18px;
+  border-top: 1px solid var(--ink);
+}
+
+.bookpage__side {
+  font-size: 13px;
+  font-weight: 700;
+  /* 옆의 글 첫 줄과 높이를 맞춘다(16px × 1.75) */
+  line-height: 28px;
+  letter-spacing: 0.04em;
+  word-break: keep-all;
+  /* 이름표는 그 책의 별색(표지색을 종이 위에서 읽히게 맞춘 색. BookPage가 --accent로 넣는다). 없으면 먹 */
+  color: var(--accent, var(--ink));
+}
+
+/* 두 줄로 나눠 적는 이름표(편집자의 / 한 마디) */
+.bookpage__side-line {
+  display: block;
+  line-height: 20px;
+}
+
+.bookpage__side-line:first-child {
+  margin-top: 4px;
+}
+
+/* 저자와 소속: 부제 바로 아래 */
 .bookpage__meta {
   display: flex;
   flex-wrap: wrap;
   column-gap: 0.9em;
-  margin-top: 44px;
+  margin-top: 14px;
   font-size: 15px;
   font-weight: 500;
-  line-height: 1.7;
+  line-height: 28px;
 }
 
 /* 소속은 이름보다 한 단계 가볍게 */
@@ -101,8 +162,9 @@
   font-weight: 400;
 }
 
-.bookpage__summary {
-  margin-top: 36px;
+.bookpage__summary,
+.bookpage__note-text,
+.bookpage__intro-text {
   font-size: 16px;
   font-weight: 400;
   line-height: 1.75;
@@ -110,27 +172,129 @@
   overflow-wrap: anywhere;
 }
 
-/* 편집자의 한 마디: 소개 아래, 위에 가는 선 하나를 두고 작은 이름표와 글 */
-.bookpage__note {
-  margin-top: 32px;
-  padding-top: 20px;
-  border-top: 1px solid var(--ink);
+/* 목차: 들어가는 글·각 부·나가는 글은 보통 굵기의 먹, 그 아래 장 제목은 먹이 살짝 빠진 색(--ink-soft)으로 구분한다(2026-11-27) */
+.bookpage__toc,
+.bookpage__toc-items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.bookpage__note-label {
-  font-size: 13px;
-  font-weight: 700;
-  line-height: 1.4;
-  letter-spacing: 0.08em;
+.bookpage__toc-entry + .bookpage__toc-entry {
+  margin-top: 14px;
 }
 
-.bookpage__note-text {
-  margin-top: 10px;
+.bookpage__toc-head {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 0.7em;
   font-size: 15px;
   font-weight: 400;
+  line-height: 28px;
+  word-break: keep-all;
+}
+
+.bookpage__toc-label {
+  flex: none;
+}
+
+.bookpage__toc-items {
+  margin-top: 2px;
+  color: var(--ink-soft);
+  font-size: 15px;
   line-height: 1.75;
   word-break: keep-all;
   overflow-wrap: anywhere;
+}
+
+/* 저자 소개: 첫 줄은 저자 이름(굵게)과 그 옆의 앞날개 한 줄 소개(보통 굵기), 그 아래 소개 글 */
+.bookpage__intro-head {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 0.7em;
+  font-size: 16px;
+  line-height: 28px;
+  word-break: keep-all;
+}
+
+.bookpage__intro-name {
+  flex: none;
+  font-weight: 700;
+}
+
+.bookpage__tagline {
+  /* 이름(16px)보다 한 단계 작게(2026-11-27 편집자 요청) */
+  font-size: 15px;
+  font-weight: 400;
+}
+
+.bookpage__intro-head + .bookpage__intro-text,
+.bookpage__intro-text + .bookpage__intro-text {
+  margin-top: 10px;
+}
+
+/* 종이가 좁으면(화면 폭 1200px 아래) 이름표를 글 위로 올린다 */
+@media (max-width: 1199px) {
+  .bookpage__column {
+    padding: 36px 24px 96px;
+  }
+
+  .bookpage__row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/*
+ * ── 자세히 보기(2026-11-26) ─────────────────────────────────
+ * 맨 아래 줄: 교보문고·예스24·알라딘의 그 책 페이지로 가는 로고 셋.
+ * 평소에는 흐리고(글자색 50% + 바탕색. BookPage.tsx의 STORE_DIM과 같은 값. 종이 위에서 3:1 이상이다),
+ * 포인터를 올리거나 포커스가 오면 글자색이 된다(전체 메뉴의 유튜브 링크와 같은 방식).
+ * 로고는 그림의 모양만 읽어(mask) 글자색으로 칠한다.
+ */
+.bookpage__stores {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 20px;
+  /* 누르는 자리(44px)의 가운데에 있는 심볼을 이름표의 줄에 맞춘다 */
+  margin: -10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bookpage__store {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  /* 심볼이 좁아도(예스24의 y는 13px) 누르는 자리는 24px 아래로 내려가지 않는다 */
+  min-width: 24px;
+  color: color-mix(in srgb, var(--ink) 50%, var(--paper));
+  font-size: 15px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: color 160ms linear;
+}
+
+@media (hover: hover) {
+  .bookpage__store:hover {
+    color: var(--ink);
+  }
+}
+
+.bookpage__store:focus-visible {
+  color: var(--ink);
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+
+.bookpage__store-mark {
+  display: block;
+  height: var(--mark-h, 20px);
+  aspect-ratio: var(--mark-aspect, 4);
+  background: currentColor;
+  -webkit-mask: var(--mark) center / contain no-repeat;
+  mask: var(--mark) center / contain no-repeat;
 }
 
 /* ── 움직임: 글은 책이 자리를 잡은 뒤 마지막에 들어온다 ───────── */
@@ -272,8 +436,8 @@
 }
 
 /*
- * 미리보기가 끝난 면(마지막 펼침면의 오른쪽, 빈 종이): 한 줄과 서점으로 가는 `[ ]` 버튼.
- * 종이 위라 책 페이지의 대표색이 아니라 서가의 종이·먹을 쓴다(버튼의 포커스 선도 이 색을 따른다).
+ * 미리보기가 끝난 면(마지막 펼침면의 오른쪽, 빈 종이): 한 줄과 교보문고로 가는 낱말 `이어서 읽기`(대괄호 없음).
+ * 종이 위라 책 페이지의 대표색이 아니라 서가의 종이·먹을 쓴다(낱말의 포커스 선도 이 색을 따른다).
  * 종이는 장면이 조명으로 그려 조금 어두울 수 있으니 옅은 먹(--ink-2)은 쓰지 않는다: 글은 먹이 살짝 빠진 색(--ink-soft)이다.
  * 자리는 오른쪽 면의 누르는 자리와 같고, 마지막 장이 다 넘어온 뒤(reader.ts의 READER.turn 860ms)에 나타난다:
  * 그 전에는 보이지도 눌리지도 포커스되지도 않는다(visibility: hidden. 방금 `다음 장`을 누른 자리라 잇달아 누르면 서점이 열릴 수 있다).
@@ -297,30 +461,41 @@
   animation: bookpage-end-in 320ms linear 900ms both;
 }
 
-.bookpage__end .bracket {
-  pointer-events: auto;
+/*
+ * 종이 위의 낱말은 조용하게(2026-11-26: 대괄호 없이 낱말만): 평소에는 먹이 살짝 빠진 색(--ink-soft)이고,
+ * 포인터를 올리거나 포커스가 오면 먹색이 된다. 누르는 영역은 44px, 포커스의 선은 낱말을 두른다.
+ */
+.bookpage__end-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 6px;
+  color: var(--ink-soft);
   font-size: 15px;
   font-weight: 600;
-}
-
-/*
- * 종이 위의 버튼은 조용하게: 평소에는 먹이 살짝 빠진 색(--ink-soft)이고, 포인터를 올리거나 포커스가 오면 먹색이 된다.
- * 다른 `[ ]` 버튼처럼 글자 상자가 까맣게 반전되지 않는다(2026-11-25 편집자 요청: 흰 종이 위의 까만 상자가 어색하다).
- */
-.bookpage__end .bracket__text {
-  color: var(--ink-soft);
+  text-decoration: none;
+  pointer-events: auto;
   transition: color 160ms linear;
 }
 
+.bookpage__end-word {
+  padding: 4px 5px;
+}
+
 @media (hover: hover) {
-  .bookpage__end .bracket.bracket:hover .bracket__text {
-    background: none;
+  .bookpage__end-link:hover {
     color: var(--ink);
   }
 }
 
-.bookpage__end .bracket.bracket:focus-visible .bracket__text {
+.bookpage__end-link:focus-visible {
   color: var(--ink);
+  outline: none;
+}
+
+.bookpage__end-link:focus-visible .bookpage__end-word {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
 }
 
 .bookpage__end-note {
@@ -346,7 +521,13 @@
 }
 
 /* 키보드로 고른 누르는 자리: 책을 두르는 선(책의 대표색 바탕 위라 그 페이지의 글자색) */
+/* Tab으로 다니지 않을 때는 브라우저 기본 포커스 테두리도 그리지 않는다(아래 규칙이 Tab일 때의 링을 그린다) */
 .bookpage__hit:focus-visible {
+  outline: none;
+}
+
+/* 포커스 테두리는 Tab으로 다닐 때만(`app/tabbing.ts`): 누른 뒤의 ←/→·Esc로는 생기지 않는다 */
+:root[data-tabbed] .bookpage__hit:focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 4px;
 }
@@ -354,14 +535,14 @@
 /*
  * ── 권수 다이얼 ─────────────────────────────────────────────
  * 화면 맨 아래 줄(서가의 하단 바 자리)에 놓인 다이얼(모양은 chrome.css의 .dial, 서가의 하단 바와 같은 것).
- * 여기서는 선과 포인터가 서가의 종이색이다(바탕이 책의 대표색). 선은 조금 흐리게(0.7), 포인터는 또렷하게 둔다.
+ * 여기서는 선과 포인터가 그 페이지의 글자색이다(2026-11-27: 바탕이 옅은 톤이라 종이색으로 고정하면 보이지 않는다. 어두운 바탕이던 세 권도 2026-12-02에 옅은 색이 됐다). 선은 흐리게(0.5. 옅은 바탕 위의 먹색 선이 진해 2026-11-27에 0.7에서 낮췄다), 포인터는 또렷하게 둔다.
  * 폭은 가운데에서 왼쪽으로 170px 앞까지이고(전에 `[ 서가로 ]`가 있던 자리. 2026-11-24에 버튼을 없앴고 폭은 그대로 두었다), 넘치는 양 끝의 선은 잘린다.
  * 가운데는 떠 있는 책의 가운데(motion.ts의 PAGE.centreX, 펼치면 PAGE_SPREAD.centreX)와 같다.
  */
 .bookpage__dial {
-  --dial-line: var(--shelf-paper);
-  --dial-pointer: var(--shelf-paper);
-  --dial-dim: 0.7;
+  --dial-line: var(--ink);
+  --dial-pointer: var(--ink);
+  --dial-dim: 0.5;
   /* 가운데에서 왼쪽으로 화면 끝의 170px 앞까지, 오른쪽도 같은 만큼 */
   --dial-centre: 27%;
   --dial-max: max(0px, calc((var(--dial-centre) - 170px) * 2));
@@ -383,6 +564,7 @@
   --dial-centre: 30.7%;
 }
 
+.bookpage[data-entrance='direct'] .bookpage__sheet,
 .bookpage[data-entrance='direct'] .bookpage__dial {
   animation-delay: 160ms;
 }

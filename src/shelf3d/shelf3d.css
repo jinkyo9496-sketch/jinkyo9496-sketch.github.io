@@ -45,7 +45,8 @@
 }
 
 /* 포커스 링: 2px 먹 선. 책이 넘어갈 때는 책과 같은 속도로 따라간다 */
-.shelf__book:focus-visible {
+/* 포커스 테두리는 Tab으로 다닐 때만(`app/tabbing.ts`): 누른 뒤의 ←/→·Esc로는 생기지 않는다 */
+:root[data-tabbed] .shelf__book:focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 3px;
   transition:

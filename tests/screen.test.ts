@@ -26,8 +26,8 @@ describe('screen state', () => {
     expect(INITIAL_SCREEN).toEqual({ screen: 'intro', index: 0 })
   })
 
-  it('has four screens top to bottom: intro, feature (신간 소개), shelf, fields', () => {
-    expect(SCREENS).toEqual(['intro', 'feature', 'shelf', 'fields'])
+  it('has five screens top to bottom: intro, feature (신간 소개), shelf, fields, quotes (문장 카드)', () => {
+    expect(SCREENS).toEqual(['intro', 'feature', 'shelf', 'fields', 'quotes'])
   })
 
   it('locks the wheel for the screen transition plus a short rest', () => {
@@ -266,11 +266,10 @@ describe('학제별 분류: 가리키는 학문(글자 다이얼)', () => {
     expect(key(fields(7, 1), 'ArrowUp').screen).toBe('fields')
   })
 
-  it('다이얼 밖의 휠은 화면을 옮긴다: 위 = 서가(어느 학문이든, 보던 학문은 그대로), 아래는 더 갈 화면이 없어 멈춘다', () => {
+  it('다이얼 밖의 휠은 화면을 옮긴다: 위 = 서가, 아래 = 문장 카드(어느 학문이든, 보던 학문은 그대로. 2026-11-27)', () => {
     expect(step(fields(7), { type: 'wheel', direction: 'up' })).toEqual(shelf(7))
     expect(step(fields(7, 6), { type: 'wheel', direction: 'up' })).toEqual({ screen: 'shelf', index: 7, field: 6 })
-    const state = fields(7, 3)
-    expect(step(state, { type: 'wheel', direction: 'down' })).toBe(state)
+    expect(step(fields(7, 3), { type: 'wheel', direction: 'down' })).toEqual({ screen: 'quotes', index: 7, field: 3 })
   })
 
   it('다른 화면에서는 휠이 어디에 있든 같다(over는 학제별 분류에서만 본다)', () => {
@@ -279,12 +278,13 @@ describe('학제별 분류: 가리키는 학문(글자 다이얼)', () => {
     expect(step(feature(), { type: 'wheel', direction: 'down', over: 'dial' })).toEqual(shelf(0))
   })
 
-  it('마지막 학문(과학)에서 아래는 멈춘다(같은 state)', () => {
+  it('마지막 학문(과학)에서 아래는 문장 카드로 간다(철학에서 위 = 서가와 대칭. 2026-11-27)', () => {
     const state = fields(7, LAST_FIELD)
-    expect(step(state, { type: 'wheel', direction: 'down', over: 'dial' })).toBe(state)
-    expect(key(state, 'ArrowDown')).toBe(state)
-    expect(key(state, 'PageDown')).toBe(state)
-    expect(step(state, { type: 'swipe', direction: 'up' })).toBe(state)
+    const quotes = { screen: 'quotes', index: 7, field: LAST_FIELD }
+    expect(step(state, { type: 'wheel', direction: 'down', over: 'dial' })).toEqual(quotes)
+    expect(key(state, 'ArrowDown')).toEqual(quotes)
+    expect(key(state, 'PageDown')).toEqual(quotes)
+    expect(step(state, { type: 'swipe', direction: 'up' })).toEqual(quotes)
   })
 
   it('Home/End = 첫·마지막 학문', () => {

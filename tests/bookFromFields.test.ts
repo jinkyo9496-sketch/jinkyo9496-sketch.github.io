@@ -103,6 +103,61 @@ describe('책 페이지를 어디서 열었는가 (screen.ts)', () => {
     expect(run(again, { type: 'closeBook' }).screen).toBe('shelf')
   })
 
+  describe('분류 화면에서 연 책 페이지의 휠·키는 그 학문의 책 안에서 돈다 (2026-11-26)', () => {
+    const ALL = 48
+    const go = (state: ScreenState, ...actions: ScreenAction[]) => actions.reduce((s, a) => screenReducer(s, a, ALL), state)
+    const down: ScreenAction = { type: 'wheel', direction: 'down' }
+    const up: ScreenAction = { type: 'wheel', direction: 'up' }
+    /** 철학(5·18·24·32·48권)의 첫 책 5권을 분류 화면에서 열었다 */
+    const kant = go({ screen: 'fields', index: 0 }, { type: 'openBook', index: 4, from: 'fields' })
+    const nos = (state: ScreenState) => state.index + 1
+
+    it('아래로 굴리면 분류 화면에 놓인 순서대로 그 학문의 다음 책이다', () => {
+      const seen = [down, down, down, down].reduce<ScreenState[]>((acc, a) => [...acc, go(acc.at(-1) ?? kant, a)], [])
+      expect(seen.map(nos)).toEqual([18, 24, 32, 48])
+      expect(seen.at(-1)).toEqual({ screen: 'shelf', index: 47, view: 'book', from: 'fields' })
+    })
+
+    it('한 바퀴를 다 돌면 처음 책으로 돌아오고, 첫 책에서 위로 굴리면 마지막 책이다', () => {
+      expect(nos(go(kant, down, down, down, down, down))).toBe(5)
+      expect(nos(go(kant, up))).toBe(48)
+      expect(nos(go(kant, up, up))).toBe(32)
+    })
+
+    it('키보드도 같다: ↓·PageDown·→ = 다음 책, ↑·PageUp·← = 앞의 책', () => {
+      for (const key of ['ArrowDown', 'PageDown', 'ArrowRight']) expect(nos(go(kant, { type: 'key', key }))).toBe(18)
+      for (const key of ['ArrowUp', 'PageUp', 'ArrowLeft']) expect(nos(go(kant, { type: 'key', key }))).toBe(48)
+    })
+
+    it('권수 다이얼로 다른 학문의 책을 고르면 그때부터는 그 책의 학문 안에서 돈다', () => {
+      // 10권은 법(10·22·36·44권)
+      const law = go(kant, { type: 'goTo', index: 9 })
+      expect(nos(law)).toBe(10)
+      expect(nos(go(law, down))).toBe(22)
+      expect(nos(go(law, up))).toBe(44)
+      expect(bookOrigin(go(law, down))).toBe('fields')
+    })
+
+    it('서가에서 연 책 페이지는 지금처럼 번호순이고 끝에서 멈춘다', () => {
+      const fromShelf = go({ screen: 'shelf', index: 4 }, { type: 'openBook' })
+      expect(nos(go(fromShelf, down))).toBe(6)
+      expect(nos(go(fromShelf, { type: 'key', key: 'ArrowLeft' }))).toBe(4)
+      const last = go({ screen: 'shelf', index: ALL - 1 }, { type: 'openBook' })
+      expect(go(last, down)).toBe(last)
+    })
+
+    it('전체 메뉴에서 고른 책은 연 곳을 잊으므로 번호순이다', () => {
+      const byMenu = go(kant, { type: 'openBook', index: 17, menu: true })
+      expect(nos(go(byMenu, down))).toBe(19)
+    })
+
+    it('아직 없는 권(권수 밖)은 건너뛴다', () => {
+      // 47권까지만 있으면 철학은 5·18·24·32권
+      const opened = run({ screen: 'fields', index: 0 }, { type: 'openBook', index: 31, from: 'fields' })
+      expect(run(opened, down).index).toBe(4)
+    })
+  })
+
   it('분류 화면의 ←/→는 화면도 학문도 서가의 책도 바꾸지 않는다(줄을 넘기는 것은 책 자리의 몫)', () => {
     for (const key of ['ArrowLeft', 'ArrowRight']) expect(run(onFields, { type: 'key', key })).toBe(onFields)
   })

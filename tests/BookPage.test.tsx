@@ -89,7 +89,6 @@ describe('BookPage: the right-hand content', () => {
   it('has no 알라딘 button under the text (2026-11-25: the way to the bookstore is the last page of the preview)', () => {
     setup()
     expect(within(pageOf(11)).queryByRole('link', { name: '알라딘에서 보기' })).toBeNull()
-    expect(pageOf(11).querySelector('.bookpage__column a')).toBeNull()
     expect(pageOf(11).querySelector('.bookpage__actions')).toBeNull()
   })
 
@@ -306,6 +305,28 @@ describe('App with the WebGL shelf: the book page replaces the dialog', () => {
     tick(BOOK_TURN_MS)
     wheel(-120)
     expect(pageOf(11)).toBeInTheDocument()
+  })
+
+  it('leaves the wheel to the sheet of text when it has more to scroll (2026-11-27)', async () => {
+    await open()
+    const scroller = document.querySelector<HTMLElement>('.bookpage__column')!
+    const title = document.getElementById('bookpage-title')!
+    // 글이 종이보다 길다: 종이 위의 휠은 글을 내리고 권은 넘기지 않는다(끝에 닿은 뒤에도)
+    Object.defineProperty(scroller, 'scrollHeight', { configurable: true, value: 1600 })
+    Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 800 })
+    const event = new WheelEvent('wheel', { deltaY: 120, bubbles: true, cancelable: true })
+    title.dispatchEvent(event)
+    expect(event.defaultPrevented).toBe(false)
+    expect(pageOf(11)).toBeInTheDocument()
+    // 종이 밖의 휠은 전처럼 권을 넘긴다
+    wheel(120)
+    expect(pageOf(12)).toBeInTheDocument()
+  })
+
+  it('turns the volume from the sheet too when the text fits (nothing to scroll)', async () => {
+    await open()
+    fireEvent.wheel(document.getElementById('bookpage-title')!, { deltaY: 120 })
+    expect(pageOf(12)).toBeInTheDocument()
   })
 
   it.each([

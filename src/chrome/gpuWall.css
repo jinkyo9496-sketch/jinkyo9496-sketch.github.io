@@ -1,0 +1,48 @@
+/*
+ * 그래픽 가속이 꺼진 환경에서 사이트 대신 뜨는 화면(GpuWall). 색은 :root 토큰만 쓴다. 둥근 모서리·그라데이션·그림자 없음.
+ * 종이색 바탕에 로고, 큰 문구(먹), 설명(--ink-2)이 화면 가운데 높이에 왼쪽 맞춤으로 놓인다. 움직임 없음.
+ */
+.gpuwall {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: safe center;
+  box-sizing: border-box;
+  /* 루트가 넘치는 것을 자르므로(index.css) 여기서 스크롤한다: 아주 낮은 창·크게 확대한 화면에서도 글이 잘리지 않는다 */
+  height: 100vh;
+  height: 100dvh;
+  overflow-y: auto;
+  padding: var(--header-h) var(--page-pad);
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.gpuwall__logo {
+  display: block;
+  width: auto;
+  height: 28px;
+  margin: 0 0 40px;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 28px;
+}
+
+.gpuwall__title {
+  max-width: 16em;
+  margin: 0;
+  font-size: clamp(36px, 6.4vw, 88px);
+  font-weight: 700;
+  line-height: 1.18;
+  letter-spacing: -0.02em;
+  word-break: keep-all;
+}
+
+.gpuwall__body {
+  max-width: 34em;
+  margin: 32px 0 0;
+  color: var(--ink-2);
+  font-size: clamp(16px, 1.4vw, 20px);
+  font-weight: 400;
+  line-height: 1.7;
+  word-break: keep-all;
+}

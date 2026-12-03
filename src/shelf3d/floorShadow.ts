@@ -27,6 +27,20 @@ export const FLOOR_SHADOW = {
   liftWiden: 1,
   /** 책등을 보인 책이 줄에서 이만큼 앞으로 나오면 이웃과 잇던 넓힘이 다 걷힌다(뽑힌 책) */
   rowLeave: 0.08,
+  /**
+   * 빛의 방향(2026-11-27 편집자 지적 "광원에 의해 그림자가 움직인다는 느낌이 아니다"). 빛은 서가의 가운데에서 살짝 왼쪽
+   * 위에 있는 것으로 친다(장면의 조명도 왼쪽이 조금 더 세다): 그림자는 빛의 반대쪽으로 기운다.
+   * 기울기 = `lean` + `leanSpan` × (책의 x / 책 높이), ±`leanMax` 안. 기운 쪽으로는 번지는 길이가 (1 + 기울기)배,
+   * 빛 쪽으로는 (1 − 기울기)배다. 책이 좌우로 움직이면 기울기가 따라 변한다
+   */
+  lean: 0.1,
+  leanSpan: 0.5,
+  leanMax: 0.75,
+  /**
+   * 줄에서 앞으로 나온 책(뽑힌 책)은 옆으로 번지는 길이가 이만큼 더 늘어난다(1 = 두 배): 이웃 책 앞의 바닥에 걸친다.
+   * 표지를 보인 책의 값(`openSide`)보다 길지 않게 둔다: 책이 돌며 가운데로 들어올 때 폭이 출렁이지 않는다
+   */
+  outSide: 1,
 }
 
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n))
@@ -70,6 +84,8 @@ export interface ContactShadow {
   /** 옆·뒤로 번지는 길이(px), 앞으로 번지는 길이(px) */
   side: number
   forward: number
+  /** 빛의 방향에 따른 기울기(−1~1): +면 그림자가 오른쪽(+x)으로 더 길고 왼쪽으로 더 짧다 */
+  lean: number
 }
 
 export interface ShadowOptions {
@@ -86,6 +102,7 @@ export interface ShadowOptions {
  * - 책등을 보이며 줄에 선 책은 옆으로 간격의 반씩 넓힌다: 이웃한 그림자가 겹치지도 벌어지지도 않고 한 줄로 이어진다.
  * - 앞표지 쪽으로 돌수록(가운데 책) 더 넓고 옅다.
  * - 바닥에서 멀어지면(올라오는 중, 집어 든 책) 옅어지고 넓어지다 사라진다.
+ * - 빛의 반대쪽으로 기운다: 책이 가운데에서 멀수록 더, 줄에서 앞으로 나오면 옆으로 더 길게.
  */
 export function contactShadow(
   pose: { x: number; y: number; z: number; yaw: number },
@@ -101,7 +118,9 @@ export function contactShadow(
   const open = cos * cos
   /** 발자국의 가장 앞쪽 끝. 줄에 선 책은 0(책등 면) */
   const front = pose.z + halfW * Math.abs(sin) + halfD * Math.abs(cos)
-  const inRow = (1 - open) * clamp01(1 - Math.max(0, front) / (H * S.rowLeave))
+  /** 줄에서 앞으로 나온 정도(0 = 줄에 서 있다, 1 = 다 나왔다) */
+  const left = clamp01(Math.max(0, front) / (H * S.rowLeave))
+  const inRow = (1 - open) * (1 - left)
   const lift = Math.abs(pose.y) / (H * S.liftFade)
   const fade = clamp01(1 - lift)
   const widen = 1 + S.liftWiden * Math.min(1, lift)
@@ -113,8 +132,10 @@ export function contactShadow(
     cos,
     sin,
     strength: mix(1, S.openStrength, open) * fade * fade,
-    side: H * mix(S.side, S.openSide, open) * widen,
+    // 책등을 보인 채 앞으로 나온 책은 옆으로 더 길게 번진다. 표지 쪽으로 돌면 표지의 값으로 넘어간다
+    side: H * mix(S.side * (1 + S.outSide * left), S.openSide, open) * widen,
     forward: Math.min(H * S.forward, Math.max(0, depth)) * widen,
+    lean: Math.min(S.leanMax, Math.max(-S.leanMax, S.lean + (S.leanSpan * pose.x) / H)),
   }
 }
 
@@ -134,7 +155,9 @@ export function shadowAt(s: ContactShadow, x: number, z: number) {
   const wz = -qx * s.sin + qz * s.cos
   const reach = wz > 0 ? s.forward : s.side
   if (wz !== 0 && !(reach > 0)) return 0
-  const t = Math.hypot(wx / s.side, wz === 0 ? 0 : wz / reach)
+  // 빛의 반대쪽으로는 더 길게, 빛 쪽으로는 더 짧게
+  const across = s.side * (1 + s.lean * Math.sign(wx))
+  const t = Math.hypot(wx / across, wz === 0 ? 0 : wz / reach)
   const rest = 1 - Math.min(1, t)
   return s.strength * rest * rest
 }

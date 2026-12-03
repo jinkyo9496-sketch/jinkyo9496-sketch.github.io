@@ -33,7 +33,7 @@ describe('BookPage: 편집자의 한 마디', () => {
   const setup = (index: number) =>
     render(<BookPage books={books} currentIndex={index} blurbs={blurbs} notes={notes} onGo={vi.fn()} />)
 
-  it('comes after the summary as the last thing in the text, under its own heading', () => {
+  it('comes after the summary and before the stores, under its own heading', () => {
     setup(10)
     const region = screen.getByRole('region', { name: books[10].title })
     const heading = within(region).getByRole('heading', {
@@ -45,13 +45,15 @@ describe('BookPage: 편집자의 한 마디', () => {
     expect(note).toHaveTextContent('첫 줄입니다. 둘째 줄입니다.')
     const summary = region.querySelector('.bookpage__summary')!
     expect(summary.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(region.querySelector('.bookpage__text')!.lastElementChild).toBe(note)
+    // 2026-11-27: 한 마디와 서점 사이에 목차·저자 소개 줄이 들어왔다
+    const more = region.querySelector('.bookpage__more')!
+    expect(note.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(within(region).queryByRole('link', { name: '알라딘에서 보기' })).toBeNull()
   })
 
   it('is left out for a book without a note', () => {
     setup(11)
-    expect(screen.queryByRole('heading', { level: 2 })).toBeNull()
+    expect(screen.queryByRole('heading', { level: 2, name: '편집자의 한 마디' })).toBeNull()
     expect(document.querySelector('.bookpage__note')).toBeNull()
   })
 

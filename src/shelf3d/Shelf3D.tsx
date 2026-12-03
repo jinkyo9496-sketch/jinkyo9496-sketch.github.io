@@ -58,6 +58,12 @@ const DEFAULT_MOVE_MS = 680
 const MAX_PIXEL_RATIO = 2
 /** WebGL 컨텍스트를 잃은 뒤 돌아오기를 기다리는 시간(ms). 넘으면 CSS 서가로 물러난다 */
 export const CONTEXT_RESTORE_WAIT_MS = 1500
+/**
+ * 캔버스가 잘리는 아래 선 위로 옅어지는 폭(책 높이 대비). 아래에서 올라오는 책이 그 선에서 칼로 자른 듯 끊기지 않는다
+ * (2026-11-27 편집자 제안). 멈춘 책의 밑동은 그 선에서 책 높이의 10% 이상 떨어져 있다. 가운데 책은 앞에 나와 있어 보이는 밑동이 더 내려오므로
+ * 낮은 창에서는 여유가 1px쯤이다(닿지는 않는다. 계산은 docs/TODO.md의 같은 날짜 절)
+ */
+export const ROW_FADE = 0.05
 
 const px = (n: number) => `${Math.round(n * 100) / 100}px`
 /** 올려 둘 수 있는 포인터(마우스)인가. 터치에서는 책이 포인터에 반응하지 않는다 */
@@ -220,6 +226,7 @@ export function Shelf3D({
     // 바깥 캔버스: 서가에서는 서가 칸만 보이게 자른다(index.css의 .shelf-canvas가 이 값을 쓴다)
     canvasHost?.style.setProperty('--row-top', px(box.rowTop))
     canvasHost?.style.setProperty('--row-bottom', px(Math.max(0, box.height - box.rowTop - box.rowHeight)))
+    canvasHost?.style.setProperty('--row-fade', px(bookHeight * ROW_FADE))
     scene.current?.setStage({
       width: box.width,
       height: box.height,

@@ -89,11 +89,11 @@ describe('VolumeDial: the dial shared by the shelf and the book page', () => {
 describe('VolumeDial colours (tokens only)', () => {
   const css = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
 
-  it('draws light grey lines by default (the shelf: paper ground) and paper lines on a book page', () => {
+  it('draws light grey lines by default (the shelf: paper ground) and lines in the colour of the text on a book page', () => {
     const chrome = css('../src/chrome/chrome.css')
     expect(chrome).toMatch(/\.dial\s*\{[^}]*--dial-line:\s*var\(--shelf-ink-faint\)/)
     expect(chrome).toMatch(/\.dial__tick::before\s*\{[^}]*background:\s*var\(--dial-line\)/)
-    expect(css('../src/page/bookPage.css')).toMatch(/\.bookpage__dial\s*\{[^}]*--dial-line:\s*var\(--shelf-paper\)/)
+    expect(css('../src/page/bookPage.css')).toMatch(/\.bookpage__dial\s*\{[^}]*--dial-line:\s*var\(--ink\)/)
   })
 
   it('never draws the shelf dial in full ink: light grey lines, a mid grey pointer', () => {
@@ -132,11 +132,12 @@ describe('VolumeDial colours (tokens only)', () => {
     expect(pointer).not.toMatch(/radius/)
   })
 
-  it('book page: paper lines dimmed, a paper pointer, and a width that stops short of the back button', () => {
+  it('book page: lines of the text colour dimmed, a pointer of the same colour, and a width that stops short of the back button', () => {
     const page = css('../src/page/bookPage.css')
     const rule = page.match(/\.bookpage__dial\s*\{([^}]*)\}/)?.[1] ?? ''
-    expect(rule).toMatch(/--dial-pointer:\s*var\(--shelf-paper\)/)
-    expect(rule).toMatch(/--dial-dim:\s*0\.7/)
+    expect(rule).toMatch(/--dial-pointer:\s*var\(--ink\)/)
+    // 2026-11-27: 옅은 바탕 위의 먹색 선이 진해서 조금 더 흐리게(0.7 → 0.5)
+    expect(rule).toMatch(/--dial-dim:\s*0\.5/)
     expect(rule).toMatch(/--dial-max:/)
   })
 

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { books } from '../src/data/books'
 import { tiltFor } from '../src/shelf/hover'
-import { CONTEXT_RESTORE_WAIT_MS, Shelf3D } from '../src/shelf3d/Shelf3D'
+import { CONTEXT_RESTORE_WAIT_MS, ROW_FADE, Shelf3D } from '../src/shelf3d/Shelf3D'
 import type { SceneFactory, ShelfSceneHandle } from '../src/shelf3d/sceneTypes'
 
 const ROW = 630
@@ -364,6 +364,9 @@ describe('Shelf3D: the book page', () => {
     expect(stage.centreY).toBeCloseTo(100 + ROW / 2 - lift, 3)
     // 캔버스가 잘리는 선(서가 칸의 아래 끝): 바닥 그림자가 그 앞에서 다 옅어지게 장면에 알린다
     expect(stage.rowBottom).toBe(100 + ROW)
+    // 그 선 위로 옅어지는 폭: 책 높이의 5%(멈춘 책의 밑동에는 닿지 않는다). index.css의 마스크가 쓴다
+    expect(ROW_FADE).toBe(0.05)
+    expect(parseFloat(host.style.getPropertyValue('--row-fade'))).toBeCloseTo(stage.bookHeight * ROW_FADE, 1)
     host.remove()
   })
 })

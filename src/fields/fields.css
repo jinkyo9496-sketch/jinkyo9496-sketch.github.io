@@ -137,7 +137,13 @@
     filter var(--dial-turn) var(--ease-shelf);
 }
 
+/* Tab으로 다니지 않을 때는 브라우저 기본 포커스 테두리도 그리지 않는다(아래 규칙이 Tab일 때의 링을 그린다) */
 .fdial__word:focus-visible {
+  outline: none;
+}
+
+/* 포커스 테두리는 Tab으로 다닐 때만(`app/tabbing.ts`): 누른 뒤의 ←/→·Esc로는 생기지 않는다 */
+:root[data-tabbed] .fdial__word:focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 4px;
 }
@@ -368,9 +374,72 @@
   pointer-events: none;
 }
 
-.fbooks3d__book:focus-visible {
+/* 포커스 테두리는 Tab으로 다닐 때만(`app/tabbing.ts`): 누른 뒤의 ←/→·Esc로는 생기지 않는다 */
+:root[data-tabbed] .fbooks3d__book:focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 3px;
+}
+
+/*
+ * ── 양 끝의 넘기기 버튼 `>`·`<` (2026-11-27 편집자 요청) ──────────────
+ * `>`는 넘길 책이 남아 있는 동안만, `<`는 넘긴 뒤에만 있다(`FieldBooks3D`). 책 자리의 오른쪽 끝(화면 끝)과 왼쪽 끝
+ * (서랍 입구), 책 줄의 세로 가운데에 놓인 작은 꺾쇠 하나씩.
+ * 평소에는 연한 회색(--ink-faint), 포인터를 올리거나 포커스가 오면 먹색. 배경은 없다(2026-11-27 편집자 요청:
+ * 처음 깔았던 종이색 판을 없앴다). 잘려 보이는 책 위에 꺾쇠만 놓인다. 꺾쇠는 CSS로 그린다(clip-path, 그림 없음).
+ * `<`는 같은 꺾쇠를 좌우로 뒤집은 것이다.
+ */
+.fbooks3d__prev,
+.fbooks3d__next {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 72px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-faint);
+  -webkit-appearance: none;
+  appearance: none;
+  translate: 0 -50%;
+  cursor: pointer;
+  transition: color 160ms linear;
+}
+
+.fbooks3d__prev {
+  right: auto;
+  left: 0;
+}
+
+.fbooks3d__prev::before,
+.fbooks3d__next::before {
+  content: '';
+  width: 20px;
+  height: 38px;
+  background: currentColor;
+  /* 5px 굵기의 `>` (2026-11-27 편집자 요청으로 14×26px·3px에서 키웠다) */
+  clip-path: polygon(0 0, 5.6px 0, 100% 50%, 5.6px 100%, 0 100%, calc(100% - 5.6px) 50%);
+}
+
+.fbooks3d__prev::before {
+  scale: -1 1;
+}
+
+@media (hover: hover) {
+  .fbooks3d__prev:hover,
+  .fbooks3d__next:hover {
+    color: var(--ink);
+  }
+}
+
+.fbooks3d__prev:focus-visible,
+.fbooks3d__next:focus-visible {
+  color: var(--ink);
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
 }
 
 /*
@@ -420,7 +489,13 @@
   cursor: pointer;
 }
 
+/* Tab으로 다니지 않을 때는 브라우저 기본 포커스 테두리도 그리지 않는다(아래 규칙이 Tab일 때의 링을 그린다) */
 .fcovers__book:focus-visible {
+  outline: none;
+}
+
+/* 포커스 테두리는 Tab으로 다닐 때만(`app/tabbing.ts`): 누른 뒤의 ←/→·Esc로는 생기지 않는다 */
+:root[data-tabbed] .fcovers__book:focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 4px;
 }

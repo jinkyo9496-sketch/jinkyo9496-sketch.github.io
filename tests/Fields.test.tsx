@@ -188,15 +188,18 @@ describe('학제별 분류 화면의 입력 (App)', () => {
     expect(bookList()).toHaveAccessibleName('철학의 책')
   })
 
-  it('Home/End는 첫·마지막 학문, 과학에서 아래는 멈춘다', () => {
+  it('Home/End는 첫·마지막 학문, 과학에서 아래는 문장 카드로 간다(2026-11-27)', () => {
     render(<App initial={{ screen: 'fields', index: 0 }} />)
     fireEvent.keyDown(window, { key: 'End' })
-    expect(currentField()).toBe('과학')
-    fireEvent.keyDown(window, { key: 'ArrowDown' })
     expect(currentField()).toBe('과학')
     expect(onScreen()).toBe('fields')
     fireEvent.keyDown(window, { key: 'Home' })
     expect(currentField()).toBe('철학')
+    fireEvent.keyDown(window, { key: 'End' })
+    fireEvent.keyDown(window, { key: 'ArrowDown' })
+    expect(onScreen()).toBe('quotes')
+    // 다이얼은 그대로 과학을 가리킨다(분류 화면은 지금 조작·읽기에서 빠져 있다)
+    expect(document.querySelector('.fdial [aria-current="true"]')).toHaveTextContent('과학')
   })
 
   it('철학에서 위는 서가로 가고, 돌아오면 보던 학문 그대로다', () => {
@@ -227,16 +230,20 @@ describe('학제별 분류 화면의 입력 (App)', () => {
     expect(bookList()).toHaveAccessibleName('문학의 책')
   })
 
-  it('다이얼 밖에서 굴린 휠은 다이얼을 돌리지 않는다: 위는 서가로(어느 학문이든), 아래는 아무 일도 없다', () => {
+  it('다이얼 밖에서 굴린 휠은 다이얼을 돌리지 않는다: 위는 서가로, 아래는 문장 카드로(어느 학문이든. 2026-11-27)', () => {
     useClock()
     render(<App initial={{ screen: 'fields', index: 0 }} />)
     wheel(200)
     expect(currentField()).toBe('심리')
     vi.setSystemTime(T0 + 1000)
     wheelOutside(200)
-    expect(currentField()).toBe('심리')
-    expect(onScreen()).toBe('fields')
+    expect(onScreen()).toBe('quotes')
+    // 문장 카드에서 위로 굴리면 분류 화면으로, 다이얼 밖에서 한 번 더 위로 굴리면 서가로
     vi.setSystemTime(T0 + 2000)
+    fireEvent.wheel(document.querySelector('.quotes')!, { deltaY: -200 })
+    expect(onScreen()).toBe('fields')
+    expect(currentField()).toBe('심리')
+    vi.setSystemTime(T0 + 3000)
     wheelOutside(-200)
     expect(onScreen()).toBe('shelf')
   })
@@ -267,14 +274,18 @@ describe('학제별 분류 화면의 입력 (App)', () => {
     expect(currentField()).toBe('심리')
   })
 
-  it('휠: 철학에서 위는 서가로, 과학에서 아래는 멈춘다', () => {
+  it('휠: 철학에서 위는 서가로, 과학에서 아래는 문장 카드로(2026-11-27)', () => {
     useClock()
     render(<App initial={{ screen: 'fields', index: 0, field: 10 }} />)
     wheel(200)
-    expect(currentField()).toBe('과학')
-    expect(onScreen()).toBe('fields')
-    fireEvent.keyDown(window, { key: 'Home' })
+    expect(onScreen()).toBe('quotes')
+    // 문장 카드에서 위로 굴리면 분류 화면으로 돌아온다(학문은 그대로)
     vi.setSystemTime(T0 + 2000)
+    fireEvent.wheel(document.querySelector('.quotes')!, { deltaY: -200 })
+    expect(onScreen()).toBe('fields')
+    expect(currentField()).toBe('과학')
+    fireEvent.keyDown(window, { key: 'Home' })
+    vi.setSystemTime(T0 + 4000)
     wheel(-200)
     expect(onScreen()).toBe('shelf')
   })

@@ -8,8 +8,8 @@ const slotsOf = (file: SoundFile) => SOUND_NAMES.filter((name) => (SOUNDS[name] 
 const sorted = (names: SoundName[]) => [...names].sort()
 
 describe('소리의 구분', () => {
-  it('소리 자리 스물다섯이 이름으로 있고, 자리마다 함께 쓰는 사건이 적혀 있다', () => {
-    expect(SOUND_NAMES).toHaveLength(25)
+  it('소리 자리 스물여섯이 이름으로 있고, 자리마다 함께 쓰는 사건이 적혀 있다(2026-11-27: 문장 카드 넘기기 `cardFlip`을 더했다)', () => {
+    expect(SOUND_NAMES).toHaveLength(26)
     for (const name of SOUND_NAMES) expect((SOUNDS[name] as Sound).for.length).toBeGreaterThan(0)
   })
 
@@ -38,7 +38,8 @@ describe('음원(편집자가 들어 보고 정한 것, 2026-11-25)', () => {
   })
 
   it('펼치는 소리(C-1): 책 펼치기·한 장 넘기기·앞뒤표지 / 후루룩(C-2): 여러 장 건너뛰기', () => {
-    expect(slotsOf('open')).toEqual(sorted(['coverOpen', 'pageTurn', 'coverFlip']))
+    // 문장 카드 넘기기(`cardFlip`, 2026-11-27)는 책장 한 장 넘기는 소리와 같은 음원을 쓴다
+    expect(slotsOf('open')).toEqual(sorted(['coverOpen', 'pageTurn', 'coverFlip', 'cardFlip']))
     expect(slotsOf('riffle')).toEqual(['pageRiffle'])
   })
 

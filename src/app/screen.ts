@@ -1,13 +1,16 @@
 import { fieldIndexOfBook, fields } from '../data/fields'
 import { FIELDS_FLIGHT, flightTotalMs, returnTotalMs } from '../fields3d/motion'
+import { deckSize, stepQuote } from '../quotes/deck'
 import { stepIndex } from '../shelf/useShelfNavigation'
 
 /**
- * 화면 넷, 위에서부터: 인트로(웰컴), 신간 소개(`feature`), 서가, 학제별 분류(`fields`).
+ * 화면 다섯, 위에서부터: 인트로(웰컴), 신간 소개(`feature`), 서가, 학제별 분류(`fields`), 문장 카드(`quotes`. 2026-11-27).
  * 신간 소개는 웰컴과 같은 자리에서 내용만 바뀌는 화면이다(2026-11-24): 화면이 밀려 올라가지 않고, 아래에 비치는 서가의
- * 책 머리도 그대로다. 세로로 쌓여 움직이는 것은 웰컴 자리 / 서가 / 학제별 분류 셋이다(`index.css`의 `.screens`).
+ * 책 머리도 그대로다. 세로로 쌓여 움직이는 것은 웰컴 자리 / 서가 / 학제별 분류 / 문장 카드 넷이다(`index.css`의 `.screens`).
+ * 문장 카드(`quotes`, 2026-11-27)는 학제별 분류 아래의 맨 아래 화면이다: 책에서 뽑은 문장을 단어 카드처럼 한 장씩 넘겨 본다.
+ * 분류 화면에 그 머리가 비치지 않는다(2026-11-27 2차): 온전히 한 화면 아래에 있다.
  */
-export const SCREENS = ['intro', 'feature', 'shelf', 'fields'] as const
+export const SCREENS = ['intro', 'feature', 'shelf', 'fields', 'quotes'] as const
 export type Screen = (typeof SCREENS)[number]
 
 /** 웰컴 자리의 화면인가(인트로·신간 소개): 서가의 책이 전부 책등으로 줄을 서 있고 그 머리가 화면 아래에 비친다 */
@@ -25,25 +28,35 @@ export interface ScreenState {
   /**
    * 책 페이지를 어디서 열었는가. 'fields'면 학제별 분류 화면의 3D 책에서 열었다: 닫으면 서가가 아니라 분류 화면으로
    * 돌아간다(책 페이지 안에서 다른 권으로 넘겨도 남는다. 그때 다이얼은 지금 보던 책의 학문을 가리킨다).
+   * 'quotes'면 문장 카드 화면에서 열었다(`자세히 보기`): 닫으면 보던 문장 카드로 돌아간다(책 페이지 안에서
+   * 다른 권으로 넘겼어도. 보던 장은 그대로다).
    * 서가에서 열었거나 주소로 들어왔으면 이 값을 두지 않는다.
    * 책 페이지가 열려 있는 동안에만 있다.
    */
-  from?: 'fields'
+  from?: 'fields' | 'quotes'
   /**
    * 학제별 분류 화면의 글자 다이얼이 가리키는 학문(`data/fields.ts`의 index). 적지 않으면 0(철학).
    * 다른 화면에 있는 동안에도 남아 있다(돌아오면 보던 학문 그대로). 0일 때는 이 값을 두지 않는다.
    */
   field?: number
+  /**
+   * 문장 카드 화면에서 지금 보는 장: 더미(`quotes/deck.ts`. 문장 전체가 한 더미다)에서 몇 번째인가. 적지 않으면 0(첫 장).
+   * 화면을 오가도(책 페이지에 다녀와도) 남는다. 가리키는 학문과는 상관없다(2026-11-27 2차). 0일 때는 이 값을 두지 않는다.
+   */
+  quote?: number
 }
 
 /** 지금 가리키는 학문의 index(처음은 0 = 철학) */
 export const fieldOf = (state: ScreenState) => state.field ?? 0
 
+/** 문장 카드에서 지금 보는 장(처음은 0). 더미의 장수를 넘지 않는다 */
+export const quoteOf = (state: ScreenState) => Math.max(0, Math.min(deckSize() - 1, state.quote ?? 0))
+
 /** 책 페이지가 열려 있는가 */
 export const isBookView = (state: ScreenState) => state.screen === 'shelf' && state.view === 'book'
 
-/** 열려 있는 책 페이지를 닫으면 돌아갈 화면: 분류 화면에서 열었으면 'fields', 아니면 'shelf' */
-export const bookOrigin = (state: ScreenState): 'shelf' | 'fields' => (isBookView(state) && state.from === 'fields' ? 'fields' : 'shelf')
+/** 열려 있는 책 페이지를 닫으면 돌아갈 화면: 분류 화면에서 열었으면 'fields', 문장 카드에서 열었으면 'quotes', 아니면 'shelf' */
+export const bookOrigin = (state: ScreenState): 'shelf' | 'fields' | 'quotes' => (isBookView(state) && state.from ? state.from : 'shelf')
 
 export type ScreenAction =
   /** 휠. `over: 'dial'`은 학제별 분류의 글자 다이얼 위에서 굴렸다는 뜻이다(다른 화면에서는 보지 않는다) */
@@ -69,10 +82,11 @@ export type ScreenAction =
    * 책 페이지를 연다. index가 없으면 서가의 가운데 책, 있으면 어느 화면에서든 그 책(주소로 들어왔을 때).
    * `from: 'fields'`는 학제별 분류 화면의 3D 책을 눌렀을 때: 닫으면 분류 화면으로 돌아온다(분류 화면에 있을 때만 받는다).
    * `menu: true`는 전체 메뉴의 책 목록에서 골랐을 때(2026-11-25): 그 책 페이지는 닫으면 늘 서가다. 분류 화면에서 연
-   * 책 페이지가 열려 있었어도 연 곳(`from`)을 잊는다(같은 책을 골라도). 책 페이지 안의 평소 권 넘기기는 `from`을 그대로 둔다
+   * 책 페이지가 열려 있었어도 연 곳(`from`)을 잊는다(같은 책을 골라도). 책 페이지 안의 평소 권 넘기기는 `from`을 그대로 둔다.
+   * `from: 'quotes'`는 문장 카드의 `자세히 보기`을 눌렀을 때: 닫으면 보던 문장 카드로 돌아온다(문장 카드 화면에 있을 때만 받는다)
    */
-  | { type: 'openBook'; index?: number; from?: 'fields'; menu?: true }
-  /** 책 페이지를 닫고 연 곳으로(서가, 또는 분류 화면에서 열었으면 분류 화면). 보던 책이 서가의 가운데 책이다 */
+  | { type: 'openBook'; index?: number; from?: 'fields' | 'quotes'; menu?: true }
+  /** 책 페이지를 닫고 연 곳으로(서가, 분류 화면에서 열었으면 분류 화면, 문장 카드에서 열었으면 문장 카드). 보던 책이 서가의 가운데 책이다 */
   | { type: 'closeBook' }
   /**
    * 전체 메뉴에서 화면을 골랐다(2026-11-25): 어디에 있든 그 화면으로 간다. 책 페이지가 열려 있으면 닫고 가며
@@ -112,11 +126,14 @@ export const BOOK_RETURN_MS = returnTotalMs() + 40
  */
 export const FIELD_STEP_MS = 280
 
+/** 문장 카드: 키를 누르고 있을 때(자동 반복) 한 장 넘긴 뒤 다음 장까지의 최소 간격(ms). 넘어가는 전환(300ms)이 겹쳐 이어진다 */
+export const QUOTE_STEP_MS = 200
+
 const DOWN_KEYS = ['ArrowDown', 'PageDown']
 const UP_KEYS = ['ArrowUp', 'PageUp']
 
 /**
- * 화면·가운데 책·책 페이지를 바꾼 상태. 가리키던 학문은 그대로 따라간다.
+ * 화면·가운데 책·책 페이지를 바꾼 상태. 가리키던 학문과 문장 카드에서 보던 장은 그대로 따라간다.
  * 책 페이지를 어디서 열었는지(`from`)는 책 페이지가 열려 있는 동안만 남는다.
  */
 const at = (state: ScreenState, screen: Screen, index: number, book = false, from = book ? state.from : undefined): ScreenState => {
@@ -127,6 +144,7 @@ const at = (state: ScreenState, screen: Screen, index: number, book = false, fro
     ...(book && { view: 'book' as const }),
     ...(book && from && { from }),
     ...(state.field && { field: state.field }),
+    ...(state.quote && { quote: state.quote }),
   }
 }
 
@@ -147,6 +165,14 @@ const atField = (state: ScreenState, field: number): ScreenState => {
   if (to === fieldOf(state)) return state
   const { field: _, ...rest } = state
   return to ? { ...rest, field: to } : rest
+}
+
+/** 문장 카드에서 보는 장만 바꾼 상태(더미의 범위 안에서) */
+const atQuote = (state: ScreenState, quote: number): ScreenState => {
+  const to = Math.max(0, Math.min(deckSize() - 1, Math.trunc(quote)))
+  if (to === quoteOf(state)) return state
+  const { quote: _, ...rest } = state
+  return to ? { ...rest, quote: to } : rest
 }
 
 /** 위아래를 가리키는 입력(휠, ↑/↓·PageUp/PageDown, 세로 쓸기)의 방향. 그런 입력이 아니면 null */
@@ -173,7 +199,9 @@ export function verticalOf(action: ScreenAction): 'up' | 'down' | null {
  * - 신간 소개: 아래 = 서가, 위 = 인트로. Space는 쓰지 않는다(영상의 조작부가 쓴다).
  * - 서가: 아래 = 학제별 분류, 위 = 신간 소개(몇 권이 가운데든). 책 넘기기는 ←/→·Home·End·next·prev·goTo.
  * - 학제별 분류: 위아래는 글자 다이얼을 돌린다(아래 = 다음 학문, 위 = 이전 학문, Home/End = 첫·마지막 학문).
- *   첫 학문(철학)에서 위로 가면 서가, 마지막 학문(과학)에서 아래는 멈춘다. 가리키던 학문은 화면을 오가도 남는다.
+ *   첫 학문(철학)에서 위로 가면 서가, 마지막 학문(과학)에서 아래로 가면 문장 카드. 가리키던 학문은 화면을 오가도 남는다.
+ *   휠은 굴린 자리를 본다: 글자 다이얼 밖에서는 위 = 서가, 아래 = 문장 카드.
+ * - 문장 카드: 위 = 학제별 분류, 아래는 멈춘다. ←/→·next·prev = 카드 넘기기(끝에서 처음으로 돈다), Home/End = 첫·마지막 장.
  * - 책 페이지: 아래·오른쪽 = 다음 권의 페이지, 위·왼쪽 = 이전 권의 페이지. 1권과 끝 권에서 멈춘다
  *   (페이지를 떠나지 않는다). Esc·closeBook으로 연 곳에 돌아간다(서가. 분류 화면의 3D 책에서 열었으면 분류 화면이고,
  *   다이얼은 지금 보던 책의 학문을 가리킨다).
@@ -192,7 +220,8 @@ export function screenReducer(state: ScreenState, action: ScreenAction, count: n
     case 'openBook':
       if (action.index !== undefined) {
         const to = stepIndex(state.index, { type: 'goTo', index: action.index }, count)
-        const from = !action.menu && action.from === 'fields' && state.screen === 'fields' ? 'fields' : undefined
+        // 연 곳은 그 화면에 있을 때만 받는다(분류 화면의 3D 책, 문장 카드의 `자세히 보기`)
+        const from = !action.menu && action.from === state.screen ? action.from : undefined
         return at(state, 'shelf', to, true, from)
       }
       return state.screen === 'shelf' ? at(state, 'shelf', state.index, true) : state
@@ -216,6 +245,8 @@ export function screenReducer(state: ScreenState, action: ScreenAction, count: n
       return shelfReducer(state, action, count)
     case 'fields':
       return fieldsReducer(state, action)
+    case 'quotes':
+      return quotesReducer(state, action)
   }
 }
 
@@ -254,33 +285,69 @@ function shelfReducer(state: ScreenState, action: InputAction, count: number): S
 }
 
 /**
- * 학제별 분류: 위아래 입력은 글자 다이얼을 한 칸 돌린다. 첫 학문에서 위로 갈 때만 서가로 가고,
- * 마지막 학문에서 아래는 멈춘다. 휠만은 굴린 자리를 본다: 글자 다이얼 위(`over: 'dial'`)에서는 다이얼을 돌리고,
- * 그 밖에서는 화면을 옮긴다(위 = 서가, 어느 학문이든. 아래는 더 갈 화면이 없어 멈춘다). Home/End는 첫·마지막 학문. 좌우(←/→)는 여기서 쓰지 않는다:
+ * 학제별 분류: 위아래 입력은 글자 다이얼을 한 칸 돌린다. 첫 학문에서 위로 가면 서가로, 마지막 학문에서 아래로 가면
+ * 문장 카드로 간다(철학에서 위 = 서가와 대칭. 2026-11-27). 휠만은 굴린 자리를 본다: 글자 다이얼 위(`over: 'dial'`)에서는 다이얼을 돌리고,
+ * 그 밖에서는 화면을 옮긴다(위 = 서가, 아래 = 문장 카드. 어느 학문이든). Home/End는 첫·마지막 학문. 좌우(←/→)는 여기서 쓰지 않는다:
  * 책 줄을 한 권씩 넘기는 것은 책 자리(`fields3d/FieldBooks3D`)가 맡는다.
  */
 function fieldsReducer(state: ScreenState, action: InputAction): ScreenState {
   const field = fieldOf(state)
   if (action.type === 'wheel' && action.over !== 'dial') {
-    return action.direction === 'up' ? at(state, 'shelf', state.index) : state
+    return at(state, action.direction === 'up' ? 'shelf' : 'quotes', state.index)
   }
   const vertical = verticalOf(action)
-  if (vertical === 'down') return atField(state, field + 1)
+  if (vertical === 'down') return field >= fields.length - 1 ? at(state, 'quotes', state.index) : atField(state, field + 1)
   if (vertical === 'up') return field === 0 ? at(state, 'shelf', state.index) : atField(state, field - 1)
   if (action.type === 'key' && action.key === 'Home') return atField(state, 0)
   if (action.type === 'key' && action.key === 'End') return atField(state, fields.length - 1)
   return state
 }
 
+/**
+ * 문장 카드: 위로 가면 학제별 분류(보던 장은 그대로), 아래는 더 갈 화면이 없어 멈춘다.
+ * 좌우(←/→, next·prev: 삼각형 버튼·카드 클릭·좌우 끌기)는 카드를 한 장 넘기고 끝에서 처음으로 돈다. Home/End는 첫 장·마지막 장
+ */
+function quotesReducer(state: ScreenState, action: InputAction): ScreenState {
+  const vertical = verticalOf(action)
+  if (vertical) return vertical === 'up' ? at(state, 'fields', state.index) : state
+  const size = deckSize()
+  const turn = (by: 1 | -1) => atQuote(state, stepQuote(quoteOf(state), by, size))
+  switch (action.type) {
+    case 'key':
+      if (action.key === 'ArrowRight') return turn(1)
+      if (action.key === 'ArrowLeft') return turn(-1)
+      if (action.key === 'Home') return atQuote(state, 0)
+      if (action.key === 'End') return atQuote(state, size - 1)
+      return state
+    case 'next':
+      return turn(1)
+    case 'prev':
+      return turn(-1)
+    default:
+      return state
+  }
+}
+
 /** 책 페이지가 열려 있을 때의 규칙 */
 function bookReducer(state: ScreenState, action: Exclude<ScreenAction, { type: 'jumpTo' }>, count: number): ScreenState {
   const move = (nav: Parameters<typeof stepIndex>[1]) => at(state, 'shelf', stepIndex(state.index, nav, count), true)
+  /**
+   * 휠·키로 한 권 넘기기. 분류 화면에서 연 책 페이지에서는 지금 보는 책의 학문 안에서 돈다(분류 화면에 놓인 순서,
+   * 끝에서 처음으로 이어진다. 2026-11-26 편집자 요청). 그 밖에는 번호순이고 끝에서 멈춘다
+   */
+  const step = (by: 1 | -1) => {
+    const field = state.from === 'fields' ? fieldIndexOfBook(state.index + 1) : null
+    const nos = field === null ? [] : fields[field].nos.filter((no) => no <= count)
+    const here = nos.indexOf(state.index + 1)
+    if (here < 0) return move({ type: by > 0 ? 'next' : 'prev' })
+    return move({ type: 'goTo', index: nos[(here + by + nos.length) % nos.length] - 1 })
+  }
   switch (action.type) {
     case 'wheel':
-      return move({ type: action.direction === 'down' ? 'next' : 'prev' })
+      return step(action.direction === 'down' ? 1 : -1)
     case 'key':
-      if (DOWN_KEYS.includes(action.key) || action.key === 'ArrowRight') return move({ type: 'next' })
-      if (UP_KEYS.includes(action.key) || action.key === 'ArrowLeft') return move({ type: 'prev' })
+      if (DOWN_KEYS.includes(action.key) || action.key === 'ArrowRight') return step(1)
+      if (UP_KEYS.includes(action.key) || action.key === 'ArrowLeft') return step(-1)
       if (action.key === 'Escape') return closed(state)
       return state
     case 'next':

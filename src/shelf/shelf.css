@@ -439,8 +439,9 @@
 }
 
 /* 포커스 링: 정면에 보이는 면(가운데 책은 앞표지, 나머지는 책등)에 먹 선 */
-.book[data-current='true'] .book__box:focus-visible .book__face--front,
-.book[data-current='false'] .book__box:focus-visible .book__face--spine {
+/* 포커스 테두리는 Tab으로 다닐 때만(`app/tabbing.ts`): 누른 뒤의 ←/→·Esc로는 생기지 않는다 */
+:root[data-tabbed] .book[data-current='true'] .book__box:focus-visible .book__face--front,
+:root[data-tabbed] .book[data-current='false'] .book__box:focus-visible .book__face--spine {
   outline: 2px solid var(--ink);
   outline-offset: 3px;
 }

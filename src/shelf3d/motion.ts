@@ -236,14 +236,46 @@ export const RISE = {
   stagger: 40,
   /** 이보다 먼 책은 같은 때에 올라온다 */
   maxDistance: 8,
+  /**
+   * 바닥 그림자가 깔리는 시간(ms): 책이 제자리에 놓인 뒤 이 시간에 걸쳐 짙어진다. 책이 올라오는 동안에는 그림자를 그리지
+   * 않는다: 책보다 먼저 깔린 그림자가 어색하다(2026-11-27 편집자 지적·제안 "책이 다 올라오고 그림자가 깔리면".
+   * 그 전에 시간의 뒷부분에 묶는 방식과 책의 위치에 묶는 방식을 차례로 써 봤다). WebGL 서가 전용
+   */
+  shadowMs: 400,
+  /**
+   * 나타나는 순간 그림자가 더 번져 있는 정도(1 = 번지는 길이가 두 배). 넓고 옅게 나타나 책 밑으로 모이며 짙어진다:
+   * 제 모양 그대로 농도만 오르면 책 밑에 도장처럼 찍혀 보인다(2026-11-27 편집자 지적 "그림자가 책에 붙어버려서").
+   * 들린 책의 그림자가 넓어지는 것(`floorShadow.ts`의 `liftWiden`)과 같은 폭이다
+   */
+  shadowSpread: 1,
 }
 
 export const riseTotalMs = () => RISE.delay + RISE.maxDistance * RISE.stagger + RISE.ms
+/** 올라오는 움직임이 다 끝나는 때: 마지막 책이 놓이고 그 그림자까지 다 짙어졌다 */
+export const riseSettledMs = () => riseTotalMs() + RISE.shadowMs
 
 /** 올라오는 중인 책이 아직 내려가 있는 정도(1 = 처음 자리, 0 = 제자리). distance는 가운데 책에서 몇 권 떨어졌는가 */
 export function riseOffset(elapsedMs: number, distance: number) {
   const wait = RISE.delay + Math.min(RISE.maxDistance, Math.abs(distance)) * RISE.stagger
   return 1 - easeRise((elapsedMs - wait) / RISE.ms)
+}
+
+/**
+ * 올라오는 책의 바닥 그림자가 짙어진 정도(0 = 없음, 1 = 다 짙음). 책이 올라오는 동안에는 0이고, 제자리에 놓인 뒤
+ * `RISE.shadowMs`에 걸쳐 끊김 없이 짙어진다. 책마다 자기가 놓인 때부터 센다(시차는 `riseOffset`과 같다)
+ */
+export function riseShadow(elapsedMs: number, distance: number) {
+  const landed = RISE.delay + Math.min(RISE.maxDistance, Math.abs(distance)) * RISE.stagger + RISE.ms
+  const t = Math.min(1, Math.max(0, (elapsedMs - landed) / RISE.shadowMs))
+  return t * t * (3 - 2 * t)
+}
+
+/**
+ * 올라온 책의 바닥 그림자가 번지는 길이에 곱하는 값(나타나는 순간 1 + `RISE.shadowSpread`, 다 짙어지면 1).
+ * 짙어지는 것(`riseShadow`)과 같은 박자로 모인다
+ */
+export function riseShadowReach(elapsedMs: number, distance: number) {
+  return 1 + RISE.shadowSpread * (1 - riseShadow(elapsedMs, distance))
 }
 
 /** 각도(deg). 부호는 three의 회전과 같다: yaw +는 책등(왼쪽)이 보는 사람 쪽으로, pitch +는 책의 위쪽이 보는 사람 쪽으로 온다 */

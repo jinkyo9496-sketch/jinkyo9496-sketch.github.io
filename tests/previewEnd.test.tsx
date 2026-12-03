@@ -2,7 +2,8 @@ import { render, screen } from '@testing-library/react'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import { bookContent, endsAtStore, readerFlaps } from '../src/data/bookContent'
-import { aladinUrl, books } from '../src/data/books'
+import { books } from '../src/data/books'
+import { kyoboUrl } from '../src/data/stores'
 import { BookPage, PREVIEW_END_LABEL, PREVIEW_END_NOTE } from '../src/page/BookPage'
 import { maxSpread } from '../src/reader/spread'
 import { READER } from '../src/shelf3d/reader'
@@ -21,10 +22,14 @@ describe('BookPage: 미리보기가 끝난 면의 서점 버튼', () => {
   it('shows a link to the bookstore on the last spread, with a line saying the preview ends here', () => {
     setup(max)
     const a = link()!
-    expect(a).toHaveAttribute('href', aladinUrl(books[30]))
+    // 2026-11-26: 교보문고의 그 책 페이지로 간다
+    expect(a).toHaveAttribute('href', kyoboUrl(books[30]))
     expect(a).toHaveAttribute('target', '_blank')
     expect(a).toHaveAttribute('rel', 'noopener noreferrer')
-    expect(a).toHaveClass('bracket')
+    // 2026-11-26: 대괄호 없이 낱말만
+    expect(a).not.toHaveClass('bracket')
+    expect(a.textContent).toBe(PREVIEW_END_LABEL)
+    expect(a.closest('.bookpage__end')!.textContent).not.toMatch(/[\[\]]/)
     expect(a.closest('.bookpage__end')).toHaveTextContent(PREVIEW_END_NOTE)
   })
 
@@ -68,11 +73,11 @@ describe('BookPage: 미리보기가 끝난 면의 서점 버튼', () => {
       expect(at, selector).toBeGreaterThan(-1)
       return all.slice(at, all.indexOf('}', at))
     }
-    expect(rule('.bookpage__end .bracket__text')).toContain('color: var(--ink-soft)')
-    const hover = rule('.bookpage__end .bracket.bracket:hover .bracket__text')
-    expect(hover).toContain('background: none')
-    expect(hover).toContain('color: var(--ink)')
-    expect(rule('.bookpage__end .bracket.bracket:focus-visible .bracket__text')).toContain('color: var(--ink)')
+    expect(rule('.bookpage__end-link')).toContain('color: var(--ink-soft)')
+    expect(rule('  .bookpage__end-link:hover')).toContain('color: var(--ink)')
+    expect(rule('.bookpage__end-link:focus-visible')).toContain('color: var(--ink)')
+    expect(rule('.bookpage__end-link:focus-visible .bookpage__end-word')).toContain('outline: 2px solid var(--ink)')
+    expect(all).not.toContain('background: var(--ink)')
     expect(rule('.bookpage__end-note')).toContain('color: var(--ink-soft)')
   })
 

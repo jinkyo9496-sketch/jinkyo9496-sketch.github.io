@@ -7,11 +7,13 @@
   --ink-soft: #4c4c4c;
   --ink-faint: #d6d6d3;
   --rule: #111111;
-  /* 서가의 종이와 먹 그대로(책 페이지에서도 바뀌지 않는다): 권수 다이얼의 선이 쓴다. 서가에서는 연한 회색, 책 페이지에서는 종이색 */
+  /* 서가의 종이와 먹 그대로(책 페이지에서도 바뀌지 않는다): 서가의 권수 다이얼(연한 회색 선)과 펼친 책의 흰 종이 위의 글이 쓴다. 책 페이지의 다이얼은 그 페이지의 글자색이다 */
   --shelf-paper: #fcfcfb;
   --shelf-ink: #111111;
   --shelf-ink-2: #6b6b6b;
   --shelf-ink-faint: #d6d6d3;
+  /* 책의 본문 종이(shelf3d/reader.ts의 PAPER와 같은 값): 책 페이지의 글 칸 '내지 한 장'의 바탕. 먹과 18:1 */
+  --leaf-paper: #fbfaf6;
   --shadow: rgba(17, 17, 17, 0.18);
   /* 바닥 반사의 가장 진한 곳(책 바로 아래): 먹 16%. 마스크의 알파로만 쓴다 */
   /* 모달 뒤를 덮는 종이색 막: 종이 82%. 전체 메뉴의 반투명 판도 이 색이다(뒤를 흐린다) */
@@ -30,7 +32,7 @@
 
   --ease-shelf: cubic-bezier(0.32, 0.12, 0.2, 1);
   --dur-shelf: 680ms;
-  /* 화면 전환(인트로·신간 소개 ↔ 서가 ↔ 학제별 분류). 실제 값은 App이 `app/screen.ts`의 SCREEN_TRANSITION_MS로 넣는다 */
+  /* 화면 전환(인트로·신간 소개 ↔ 서가 ↔ 학제별 분류 ↔ 문장 카드). 실제 값은 App이 `app/screen.ts`의 SCREEN_TRANSITION_MS로 넣는다 */
   --dur-screen: 700ms;
 
   /* 화면 틀: 위·아래는 헤더와 하단 바 자리(S4) */
@@ -89,9 +91,17 @@ body {
   initial-value: transparent;
 }
 
+/* 서가 캔버스의 아래 끝 마스크가 시작하는 자리(.shelf-canvas). 길이로 등록해야 자르기(clip-path)와 같은 때에 바뀐다 */
+@property --mask-cut {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
 /*
- * 화면 틀. 헤더는 맨 위에 떠 있고, 그 아래로 세 자리(웰컴 자리 / 서가 / 학제별 분류)가 위아래로 붙어 있다.
- * 화면을 바꿀 때는 셋을 감싼 .screens를 통째로 올리고 내린다(페이지는 스크롤하지 않는다).
+ * 화면 틀. 헤더는 맨 위에 떠 있고, 그 아래로 네 자리(웰컴 자리 / 서가 / 학제별 분류 / 문장 카드)가 위아래로 붙어 있다.
+ * 화면을 바꿀 때는 넷을 감싼 .screens를 통째로 올리고 내린다(페이지는 스크롤하지 않는다).
+ * 문장 카드(2026-11-27)는 맨 아래 자리다(quotes/quotes.css).
  * 신간 소개(`feature`)는 웰컴 자리에 인트로와 겹쳐 놓인 화면이다: 인트로 ↔ 신간 소개에서는 .screens가 움직이지 않는다.
  */
 .app {
@@ -161,7 +171,7 @@ body {
 }
 
 /*
- * 인트로와 학제별 분류 화면은 늘 종이와 먹이다. 분류 화면의 3D 책에서 책 페이지를 열고 닫을 때는 화면이 옮겨 가는
+ * 인트로와 학제별 분류·문장 카드 화면은 늘 종이와 먹이다. 분류 화면의 3D 책에서 책 페이지를 열고 닫을 때는 화면이 옮겨 가는
  * 동안 두 화면이 함께 보이는데, 그때도 분류 화면의 색은 바뀌지 않는다(책의 대표색은 서가 화면만 입는다).
  */
 .app > .screens > .screen:not(.screen--shelf) {
@@ -176,8 +186,8 @@ body {
   top: 0;
   left: 0;
   width: 100%;
-  /* 세로로 쌓인 자리 셋(웰컴 자리 / 서가 / 학제별 분류): 한 화면은 이 높이의 1/3 */
-  height: 300%;
+  /* 세로로 쌓인 자리 넷(웰컴 자리 / 서가 / 학제별 분류 / 문장 카드): 한 화면은 이 높이의 1/4 */
+  height: 400%;
   transform: translate3d(0, 0, 0);
   /* --screen-delay: 서가에서 웰컴으로 올라갈 때만 있다(App). 가운데 책이 꽂히기 시작한 뒤에 화면이 움직인다 */
   transition: transform var(--dur-screen) var(--ease-shelf) var(--screen-delay, 0ms);
@@ -189,15 +199,19 @@ body {
 }
 
 .screens[data-screen='shelf'] {
-  transform: translate3d(0, calc(-100% / 3), 0);
+  transform: translate3d(0, -25%, 0);
 }
 
 .screens[data-screen='fields'] {
-  transform: translate3d(0, calc(-200% / 3), 0);
+  transform: translate3d(0, -50%, 0);
+}
+
+.screens[data-screen='quotes'] {
+  transform: translate3d(0, -75%, 0);
 }
 
 .screen {
-  height: calc(100% / 3);
+  height: 25%;
 }
 
 /*
@@ -256,6 +270,10 @@ body {
  * WebGL 서가의 캔버스: 서가 화면 전체를 덮는다(책 페이지에서는 책이 서가 칸 밖에 떠 있다).
  * 서가에서는 서가 칸(--row-top ~ --row-bottom, Shelf3D가 잰다)만 보이게 잘라 두고, 책 페이지가 열리면 바로 풀고,
  * 닫힐 때는 책이 서가에 돌아온 뒤(2초)에 다시 자른다.
+ * 아래 선은 칼로 자른 듯 끊기지 않게 그 위 --row-fade 폭(책 높이의 5%, Shelf3D가 넣는다)만큼 옅어진다(2026-11-27):
+ * 서가에 들어설 때 아래에서 올라오는 책이 그 선에서 뚝 잘려 보이지 않는다. 색이 아니라 투명도 마스크이고(black은
+ * "다 보인다"는 뜻일 뿐 칠해지는 색이 아니다) 책이 바닥 아래에서 올라오는 모습을 그리는 것이라 "장식 그라데이션 금지"의
+ * 예외다(docs/design-system.md). 마스크가 시작하는 자리 --mask-cut은 자르기와 같은 때에 걷히고 돌아온다.
  */
 .shelf-canvas {
   position: absolute;
@@ -263,13 +281,20 @@ body {
   /* 책은 타이틀 띠보다 위에 그린다: 집어 든 책이 띠까지 올라오면 제목이 책 뒤로 가려진다 */
   z-index: 1;
   pointer-events: none;
+  --mask-cut: var(--row-bottom, 0px);
   clip-path: inset(var(--row-top, 0px) 0 var(--row-bottom, 0px) 0);
-  transition: clip-path 0s linear 2300ms;
+  -webkit-mask-image: linear-gradient(to top, transparent var(--mask-cut), black calc(var(--mask-cut) + var(--row-fade, 0px)));
+  mask-image: linear-gradient(to top, transparent var(--mask-cut), black calc(var(--mask-cut) + var(--row-fade, 0px)));
+  transition:
+    clip-path 0s linear 2300ms,
+    --mask-cut 0s linear 2300ms;
   animation: shelf-canvas-in 400ms linear;
 }
 
 .app[data-view='book'] .shelf-canvas {
   clip-path: inset(0);
+  /* 마스크의 시작을 캔버스 아래 밖으로: 전부 보인다 */
+  --mask-cut: -100vh;
   transition-delay: 0s;
 }
 

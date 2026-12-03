@@ -120,10 +120,15 @@ describe('Wheel between the screens', () => {
     expect(onScreen()).toBe('fields')
     expectHidden(shelfScreen(), true)
     expectHidden(fieldsScreen(), false)
-    // 아래는 더 없다
+    // 학제별 분류 아래는 문장 카드다(2026-11-27. 글자 다이얼 밖에서 굴린 휠)
     vi.setSystemTime(T0 + 3000)
     wheel(200)
-    expect(onScreen()).toBe('fields')
+    expect(onScreen()).toBe('quotes')
+    expectHidden(fieldsScreen(), true)
+    // 아래는 더 없다
+    vi.setSystemTime(T0 + 4200)
+    wheel(200)
+    expect(onScreen()).toBe('quotes')
     // 휠은 책을 넘기지 않았다
     expect(currentNo()).toBe(1)
   })
@@ -268,12 +273,26 @@ describe('Keys between the screens', () => {
     expect(bookButton(6)).toHaveFocus()
   })
 
-  it('nothing lies below the fields screen: down, left/right, Home/End and Esc never leave it or move the shelf', () => {
+  it('on the fields screen down, left/right, Home/End and Esc turn the dial at most: they never leave it or move the shelf', () => {
     render(<App initial={{ screen: 'fields', index: 5 }} />)
-    for (const key of ['ArrowDown', 'PageDown', 'ArrowLeft', 'ArrowRight', 'End', 'ArrowDown', 'Escape']) {
+    for (const key of ['ArrowDown', 'PageDown', 'ArrowLeft', 'ArrowRight', 'End', 'Escape']) {
       fireEvent.keyDown(window, { key })
     }
     expect(onScreen()).toBe('fields')
+    expect(currentNo()).toBe(6)
+  })
+
+  it('below the last field lies 문장 카드 (2026-11-27): down from 과학 goes there, and nothing lies below it', () => {
+    render(<App initial={{ screen: 'fields', index: 5, field: 10 }} />)
+    fireEvent.keyDown(window, { key: 'ArrowDown' })
+    expect(onScreen()).toBe('quotes')
+    expectHidden(fieldsScreen(), true)
+    expectHidden(document.querySelector<HTMLElement>('[data-screen-name="quotes"]')!, false)
+    for (const key of ['ArrowDown', 'PageDown', 'ArrowLeft', 'ArrowRight', 'End', 'Home', 'Escape', ' ']) {
+      fireEvent.keyDown(window, { key })
+    }
+    expect(onScreen()).toBe('quotes')
+    // 서가의 책은 그대로다
     expect(currentNo()).toBe(6)
   })
 

@@ -26,6 +26,9 @@ import {
   placeOffset,
   placeTotalMs,
   riseOffset,
+  riseShadow,
+  riseShadowReach,
+  riseSettledMs,
   riseTotalMs,
   springStep,
   rowSeenHalf,
@@ -441,5 +444,76 @@ describe('rowJumpStart: 줄을 서거나 풀 때 책이 출발하는 자리(먼 
       expect(targets[i] - start).toBe(2 * SEEN)
       expect(start).toBeLessThanOrEqual(-SEEN)
     })
+  })
+})
+
+describe('riseShadow (바닥 그림자는 책이 다 올라와 놓인 뒤에 깔린다. 2026-11-27)', () => {
+  /** 그 책이 제자리에 놓이는 때 */
+  const landed = (distance: number) => RISE.delay + Math.min(RISE.maxDistance, Math.abs(distance)) * RISE.stagger + RISE.ms
+
+  it('책이 올라오는 동안에는 그림자가 없다: 조금이라도 아래에 있으면 0이다', () => {
+    for (let ms = 0; ms <= riseSettledMs(); ms += 10) {
+      for (const distance of [0, 3, 8, 20]) {
+        if (riseOffset(ms, distance) > 0) expect(riseShadow(ms, distance)).toBe(0)
+      }
+    }
+    expect(riseShadow(landed(0), 0)).toBe(0)
+    expect(riseShadow(landed(8), 8)).toBe(0)
+  })
+
+  it('책이 놓인 뒤 400ms에 걸쳐 끊김 없이 짙어진다', () => {
+    expect(RISE.shadowMs).toBe(400)
+    let prev = 0
+    for (let ms = landed(0); ms <= landed(0) + RISE.shadowMs; ms += 10) {
+      const now = riseShadow(ms, 0)
+      expect(now).toBeGreaterThanOrEqual(prev)
+      prev = now
+    }
+    expect(riseShadow(landed(0) + RISE.shadowMs / 2, 0)).toBeCloseTo(0.5, 6)
+    expect(riseShadow(landed(0) + RISE.shadowMs, 0)).toBe(1)
+    expect(riseShadow(5000, 0)).toBe(1)
+  })
+
+  it('책마다 자기가 놓인 뒤에 깔린다: 늦게 올라오는 양쪽 책은 그림자도 그만큼 늦다', () => {
+    // 가운데 책의 그림자가 절반쯤 짙어졌을 때, 8권 떨어진 책은 아직 올라오는 중이라 그림자가 없다
+    expect(riseShadow(landed(0) + RISE.shadowMs / 2, 0)).toBeCloseTo(0.5, 6)
+    expect(riseShadow(landed(0) + RISE.shadowMs / 2, 8)).toBe(0)
+    expect(riseShadow(landed(3) + 100, 3)).toBeCloseTo(riseShadow(landed(0) + 100, 0), 10)
+    expect(riseShadow(landed(8) + 100, 20)).toBe(riseShadow(landed(8) + 100, 8))
+  })
+
+  it('올라오는 움직임은 마지막 책의 그림자가 다 짙어질 때 끝난다', () => {
+    expect(riseSettledMs()).toBe(riseTotalMs() + RISE.shadowMs)
+    expect(riseShadow(riseSettledMs(), 30)).toBe(1)
+    expect(riseShadow(riseTotalMs(), 30)).toBe(0)
+  })
+})
+
+describe('riseShadowReach (그림자는 넓게 퍼진 채 나타나 책 밑으로 모이며 짙어진다. 2026-11-27)', () => {
+  const landed = (distance: number) => RISE.delay + Math.min(RISE.maxDistance, Math.abs(distance)) * RISE.stagger + RISE.ms
+
+  it('나타나는 순간에는 번지는 길이가 두 배이고, 다 짙어졌을 때 제 길이다', () => {
+    expect(RISE.shadowSpread).toBe(1)
+    expect(riseShadowReach(landed(0), 0)).toBe(2)
+    expect(riseShadowReach(landed(0) + RISE.shadowMs, 0)).toBe(1)
+    expect(riseShadowReach(5000, 0)).toBe(1)
+    // 그 전(책이 올라오는 동안)에는 그림자가 없으니 길이는 쓰이지 않는다: 퍼진 채로 기다린다
+    expect(riseShadowReach(0, 0)).toBe(2)
+  })
+
+  it('짙어지는 것과 같은 박자로 끊김 없이 모인다', () => {
+    let prev = 2
+    for (let ms = landed(0); ms <= landed(0) + RISE.shadowMs; ms += 10) {
+      const now = riseShadowReach(ms, 0)
+      expect(now).toBeLessThanOrEqual(prev)
+      expect(now).toBeCloseTo(1 + RISE.shadowSpread * (1 - riseShadow(ms, 0)), 10)
+      prev = now
+    }
+  })
+
+  it('책마다 자기가 놓인 때부터 모인다', () => {
+    expect(riseShadowReach(landed(0) + RISE.shadowMs / 2, 8)).toBe(2)
+    expect(riseShadowReach(landed(8) + 150, 8)).toBeCloseTo(riseShadowReach(landed(0) + 150, 0), 10)
+    expect(riseShadowReach(riseSettledMs(), 30)).toBe(1)
   })
 })

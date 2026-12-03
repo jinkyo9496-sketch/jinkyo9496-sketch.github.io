@@ -41,6 +41,25 @@ export function contrastRatio(a: string, b: string) {
   return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05)
 }
 
+/** OKLab 좌표(Ottosson 2020): 눈에 보이는 차이가 거리에 고르게 대응한다 */
+export function hexToOklab(hex: string): [number, number, number] {
+  const [r, g, b] = hexToRgb(hex).map(linear)
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+  return [
+    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+  ]
+}
+
+/** 두 색의 OKLab 거리. 0.02쯤이 겨우 구별되는 차이다(책 페이지의 바탕색은 표지색·면지색과 0.10 이상 떨어뜨린다) */
+export function oklabDistance(a: string, b: string): number {
+  const [x, y] = [hexToOklab(a), hexToOklab(b)]
+  return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2])
+}
+
 /** 이 바탕색 위에서 먹과 종이 중 대비가 더 큰 글자색과 그 대비 */
 export function textOn(background: string): { text: TextTone; ratio: number } {
   const ink = contrastRatio(background, INK)
@@ -73,4 +92,21 @@ export function ensureReadable(raw: string): ReadableColor {
     if (contrastRatio(background, tone) >= MIN_CONTRAST) return { background, text: first.text, raw }
   }
   return { background: lighten ? '#ffffff' : '#000000', text: first.text, raw }
+}
+
+/** 책 페이지 글 칸 '내지 한 장'의 종이색(`index.css`의 `--leaf-paper`와 같은 값) */
+export const LEAF_PAPER = '#fbfaf6'
+
+/**
+ * 종이 위 이름표의 별색(2026-11-27): 그 책의 표지색을 종이 위에서 읽힐 때까지(4.5:1) 먹 쪽으로 조금씩 섞는다.
+ * 이미 읽히는 색은 그대로 둔다.
+ */
+export function sheetAccent(cover: string, paper: string = LEAF_PAPER): string {
+  const [from, to] = [hexToRgb(cover), hexToRgb(INK)]
+  for (let step = 0; step <= 20; step += 1) {
+    const t = step / 20
+    const mixed = rgbToHex(from.map((v, i) => Math.round(v * (1 - t) + to[i] * t)))
+    if (contrastRatio(mixed, paper) >= MIN_CONTRAST) return mixed
+  }
+  return INK
 }

@@ -170,7 +170,8 @@ describe('분류 화면의 3D 책 → 책 페이지 (WebGL, 책을 날릴 수 �
     const { clickBook } = await setup()
     clickBook(1) // 31권
     tick(BOOK_FLY_MS + 10)
-    fireEvent.keyDown(window, { key: 'ArrowDown' })
+    // 키와 휠은 그 학문 안에서만 돈다(2026-11-26): 다른 학문의 권으로는 권수 다이얼로 간다
+    fireEvent.click(within(document.querySelector<HTMLElement>('.bookpage__dial')!).getByRole('button', { name: `32권 ${books[31].title}` }))
     expect(screen.getByRole('region', { name: books[31].title })).toBeInTheDocument()
     tick(BOOK_TURN_MS + 10)
     fireEvent.keyDown(window, { key: 'Escape' })
@@ -191,7 +192,8 @@ describe('분류 화면의 3D 책 → 책 페이지 (WebGL, 책을 날릴 수 �
     expect(BOOK_FLY_MS).toBeLessThan(BOOK_OPEN_MS)
     expect(BOOK_FLY_MS).toBeGreaterThan(SCREEN_TRANSITION_MS)
     fireEvent.keyDown(window, { key: 'ArrowDown' })
-    expect(screen.getByRole('region', { name: books[31].title })).toBeInTheDocument()
+    // 환경의 다음 책은 34권이다(그 학문 안에서 돈다)
+    expect(screen.getByRole('region', { name: books[33].title })).toBeInTheDocument()
   })
 
   it('키보드로 고른다: 책의 버튼에서 Enter를 누르면 그 책의 책 페이지', async () => {

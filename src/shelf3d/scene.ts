@@ -10,7 +10,7 @@
  */
 import * as THREE from 'three'
 import { BOOK_FACES, bookSpecFrom, createBookModel, createBookShared, sharedBookTextures, type BookModel } from '../book3d'
-import { pageColorsFor } from '../data/bookColors'
+import { coverColorFor } from '../data/bookColors'
 import { bookContent, readerFlaps } from '../data/bookContent'
 import { flapSrc } from '../data/previews'
 import { createBookReader, type BookReader } from './reader'
@@ -48,7 +48,9 @@ import {
   returnPose,
   returnSettle,
   riseOffset,
-  riseTotalMs,
+  riseSettledMs,
+  riseShadow,
+  riseShadowReach,
   springStep,
   sweepInOffset,
   textureRanges,
@@ -390,7 +392,9 @@ export function createShelfScene({ canvas, books, colors, initial, page: initial
       '    vec2 off = sign(local) * max(abs(local) - rect.zw, 0.0);',
       '    vec2 away = vec2(off.x * turn.x + off.y * turn.y, -off.x * turn.y + off.y * turn.x);',
       '    float along = away.y > 0.0 ? reach.y : reach.x;',
-      '    float rest = 1.0 - min(1.0, length(vec2(away.x / reach.x, away.y / max(along, 1e-4))));',
+      // 빛의 반대쪽으로는 더 길게, 빛 쪽으로는 더 짧게(turn.w = 기울기)
+      '    float across = reach.x * (1.0 + turn.w * sign(away.x));',
+      '    float rest = 1.0 - min(1.0, length(vec2(away.x / max(across, 1e-4), away.y / max(along, 1e-4))));',
       '    strongest = max(strongest, turn.z * rest * rest);',
       '  }',
       '  float z = vFloor.y;',
@@ -602,7 +606,7 @@ export function createShelfScene({ canvas, books, colors, initial, page: initial
       srcOf: (p) => preview?.srcOf(p) ?? '',
       // 책 전체가 든 권만 종이 더미의 두께를 보인다(미리보기는 책의 일부라 두께가 맞지 않는다)
       pile: preview?.mode === 'full',
-      endpaper: preview?.endpaper ?? pageColorsFor(no)?.background ?? colors.blank,
+      endpaper: preview?.endpaper ?? coverColorFor(no) ?? colors.blank,
       flaps: {
         // 미리보기가 끝난 면에는 서점으로 가는 버튼이 놓인다(BookPage): 뒷날개는 책 전체로 보이는 권에서만 그린다(readerFlaps)
         front: flapRatios.front ? { src: flapSrc(no, 'front'), aspect: flapRatios.front } : null,
@@ -828,7 +832,8 @@ export function createShelfScene({ canvas, books, colors, initial, page: initial
     }
     if (rise) {
       rise.at += dt * 1000
-      if (rise.at >= riseTotalMs()) rise = null
+      // 마지막 책이 놓이고 그 그림자까지 다 짙어지면 끝난다
+      if (rise.at >= riseSettledMs()) rise = null
       else moving = true
     }
     const limit = stage.width / 2 + H
@@ -937,10 +942,14 @@ export function createShelfScene({ canvas, books, colors, initial, page: initial
       // 바닥의 닿는 그림자: 보이는 책마다 그 자세에서 구한다(책이 움직이면 따라 움직인다)
       if (visible) {
         const s = contactShadow(pose, books[i], shadowOptions)
-        if (s.strength > 0) {
+        // 아래에서 올라오는 책: 그림자는 책이 제자리에 놓인 뒤에 깔린다(책보다 먼저 깔리지 않는다)
+        // 나타날 때는 넓고 옅게 퍼져 있다가 책 밑으로 모이며 짙어진다
+        const strength = rise ? s.strength * riseShadow(rise.at, i - rise.from) : s.strength
+        const reach = rise ? riseShadowReach(rise.at, i - rise.from) : 1
+        if (strength > 0) {
           floorUniforms.uRect.value[shadows].set(s.x, s.z, s.halfW, s.halfD)
-          floorUniforms.uTurn.value[shadows].set(s.cos, s.sin, s.strength, 0)
-          floorUniforms.uReach.value[shadows].set(s.side, s.forward)
+          floorUniforms.uTurn.value[shadows].set(s.cos, s.sin, strength, s.lean)
+          floorUniforms.uReach.value[shadows].set(s.side * reach, s.forward * reach)
           shadows++
         }
       }

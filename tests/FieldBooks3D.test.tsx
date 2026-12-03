@@ -1,5 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fieldBooks, fields } from '../src/data/fields'
 import { Fields } from '../src/fields/Fields'
@@ -389,6 +391,245 @@ describe('FieldBooks3D: 책 줄을 끌어서 넘긴다 (S13)', () => {
     fireEvent.keyDown(window, { key: 'a' })
     settleMotion(500)
     expect(scene.setScroll).toHaveBeenCalledTimes(calls)
+  })
+
+  describe('오른쪽 끝의 넘기기 버튼 `>` (2026-11-27)', () => {
+    const next = () => screen.queryByRole('button', { name: '다음 책 보기' })
+
+    it('넘길 책이 남아 있을 때만 있다: 다 돌기 전과 세 권 이하에서는 없다', () => {
+      const { settle } = setup()
+      expect(next()).toBeNull()
+      settle(ROW_FIXED)
+      expect(next()).toBeNull()
+      settle(ROW_6)
+      expect(next()).toBeInTheDocument()
+      settle(null)
+      expect(next()).toBeNull()
+    })
+
+    it('누르면 줄이 한 권씩 넘어가고, 끝에 닿으면 없어진다. 책은 열리지 않는다', () => {
+      vi.useFakeTimers()
+      const { settle, lastScroll, onOpenBook, scene } = setup()
+      scene.bookAt.mockReturnValue(3)
+      settle(ROW_6)
+      const press = () => {
+        fireEvent.pointerDown(next()!, { clientX: 800, clientY: 380, button: 0, pointerId: 1 })
+        fireEvent.pointerUp(next()!, { clientX: 800, clientY: 380, pointerId: 1 })
+        fireEvent.click(next()!, { clientX: 800, clientY: 380 })
+        settleMotion(1200)
+      }
+      press()
+      expect(lastScroll()).toBe(224)
+      press()
+      press()
+      expect(lastScroll()).toBe(672)
+      expect(next()).toBeInTheDocument()
+      press()
+      expect(lastScroll()).toBe(ROW_6.max)
+      expect(next()).toBeNull()
+      expect(onOpenBook).not.toHaveBeenCalled()
+    })
+
+    it('끌거나 ←로 끝에서 물러나면 다시 나타난다', () => {
+      vi.useFakeTimers()
+      const { settle, down, move, up } = setup()
+      settle(ROW_6)
+      const toEnd = () => {
+        for (let i = 0; i < 6; i++) {
+          fireEvent.keyDown(window, { key: 'ArrowRight' })
+          settleMotion(1200)
+        }
+      }
+      toEnd()
+      expect(next()).toBeNull()
+      fireEvent.keyDown(window, { key: 'ArrowLeft' })
+      settleMotion(1200)
+      expect(next()).toBeInTheDocument()
+      toEnd()
+      expect(next()).toBeNull()
+      down(300, 380)
+      move(500, 384)
+      up(500, 384)
+      settleMotion()
+      expect(next()).toBeInTheDocument()
+    })
+
+    it('버튼에 포커스를 둔 채 눌러도(키보드의 Enter·Space, 누르면 포커스가 가는 브라우저) 끝까지 가서 없어진다', () => {
+      vi.useFakeTimers()
+      const { settle, lastScroll, container } = setup()
+      settle(ROW_6)
+      for (let i = 0; i < 8 && next(); i++) {
+        next()!.focus()
+        fireEvent.click(next()!)
+        settleMotion(1200)
+      }
+      expect(lastScroll()).toBe(ROW_6.max)
+      expect(next()).toBeNull()
+      expect(Array.from(container.querySelectorAll('.fbooks3d__book')).at(-1)).toHaveFocus()
+    })
+
+    it('끝으로 가던 줄을 눌러 세우면(넘길 책이 남았다) 버튼이 다시 있다', () => {
+      vi.useFakeTimers()
+      const { settle, lastScroll, down, up } = setup()
+      settle(ROW_6)
+      for (let i = 0; i < 3; i++) {
+        fireEvent.click(next()!)
+        settleMotion(1200)
+      }
+      fireEvent.click(next()!)
+      expect(next()).toBeNull()
+      settleMotion(48)
+      down(300, 380)
+      up(300, 380)
+      settleMotion()
+      expect(lastScroll()).toBeLessThan(ROW_6.max)
+      expect(next()).toBeInTheDocument()
+    })
+
+    it('책이 날아가는·돌아오는 전환 동안에는 없다. 창이 열려 있으면 눌러도 넘기지 않는다', () => {
+      vi.useFakeTimers()
+      const { settle, show, scene } = setup()
+      settle(ROW_6)
+      show({ flight: 'fly' })
+      expect(next()).toBeNull()
+      show({ flight: null })
+      expect(next()).toBeInTheDocument()
+      const dialog = document.createElement('dialog')
+      dialog.setAttribute('open', '')
+      document.body.append(dialog)
+      fireEvent.click(next()!)
+      settleMotion(1200)
+      dialog.remove()
+      expect(scene.setScroll).not.toHaveBeenCalled()
+    })
+
+    it('버튼 위에 포인터가 오면 아래 책의 반응(살짝 돌기·누를 수 있다는 표시)을 거둔다', () => {
+      const { settle, scene, area, move } = setup()
+      settle(ROW_6)
+      scene.bookAt.mockReturnValue(3)
+      move(700, 380)
+      expect(area.dataset.over).toBe('book')
+      fireEvent.pointerEnter(next()!)
+      expect(area.dataset.over).toBe('')
+      expect(scene.setHover).toHaveBeenLastCalledWith(null)
+      scene.setHover.mockClear()
+      fireEvent.pointerMove(next()!, { clientX: 800, clientY: 380, pointerId: 1 })
+      expect(scene.setHover).not.toHaveBeenCalled()
+    })
+
+    it('탭 순서는 책들 다음이고, 포커스가 있는 채로 없어지면 포커스는 마지막 책으로 간다', () => {
+      vi.useFakeTimers()
+      const { settle, container } = setup()
+      settle(ROW_5)
+      const all = Array.from(container.querySelectorAll('button'))
+      expect(all.at(-1)).toBe(next())
+      next()!.focus()
+      fireEvent.click(next()!)
+      settleMotion(1200)
+      expect(next()).toBeNull()
+      expect(all.at(-2)).toHaveFocus()
+    })
+
+    it('모양: 평소에는 연한 회색, 포인터를 올리거나 포커스가 오면 먹색. 색은 토큰만 쓴다', () => {
+      const css = readFileSync(resolve(process.cwd(), 'src/fields/fields.css'), 'utf8')
+      const rule = (selector: string) => css.slice(css.indexOf(`${selector} {`)).split('}')[0]
+      expect(rule('.fbooks3d__next')).toContain('color: var(--ink-faint)')
+      expect(rule('  .fbooks3d__next:hover')).toContain('color: var(--ink)')
+      expect(rule('.fbooks3d__next:focus-visible')).toContain('color: var(--ink)')
+      expect(css.slice(css.indexOf('.fbooks3d__next {'), css.indexOf('.fcovers {'))).not.toMatch(/#[0-9a-f]{3,8}\b|border-radius/i)
+    })
+  })
+
+  describe('왼쪽 끝의 되돌리기 버튼 `<` (2026-11-27)', () => {
+    const next = () => screen.queryByRole('button', { name: '다음 책 보기' })
+    const prev = () => screen.queryByRole('button', { name: '앞의 책 보기' })
+    const press = (button: HTMLElement | null) => {
+      fireEvent.click(button!)
+      settleMotion(1200)
+    }
+
+    it('처음 자리에서는 없고, 넘긴 뒤에만 있다. 누르면 한 권씩 돌아오고 처음에 닿으면 없어진다', () => {
+      vi.useFakeTimers()
+      const { settle, lastScroll, onOpenBook, scene } = setup()
+      scene.bookAt.mockReturnValue(0)
+      settle(ROW_FIXED)
+      expect(prev()).toBeNull()
+      settle(ROW_6)
+      expect(prev()).toBeNull()
+      press(next())
+      press(next())
+      expect(lastScroll()).toBe(448)
+      expect(prev()).toBeInTheDocument()
+      press(prev())
+      expect(lastScroll()).toBe(224)
+      expect(prev()).toBeInTheDocument()
+      press(prev())
+      expect(lastScroll()).toBe(0)
+      expect(prev()).toBeNull()
+      expect(onOpenBook).not.toHaveBeenCalled()
+    })
+
+    it('끝에서는 `<`만 있고, 학문이 바뀌거나 책이 날아가는 동안에는 없다', () => {
+      vi.useFakeTimers()
+      const { settle, show } = setup()
+      settle(ROW_6)
+      for (let i = 0; i < 4; i++) press(next())
+      expect(next()).toBeNull()
+      expect(prev()).toBeInTheDocument()
+      show({ flight: 'fly' })
+      expect(prev()).toBeNull()
+      show({ flight: null })
+      expect(prev()).toBeInTheDocument()
+      settle(null)
+      expect(prev()).toBeNull()
+    })
+
+    it('탭 순서는 책들 앞이고, 포커스를 둔 채 눌러도 처음까지 가서 없어지며 포커스는 첫 책으로 간다', () => {
+      vi.useFakeTimers()
+      const { settle, lastScroll, container } = setup()
+      settle(ROW_6)
+      for (let i = 0; i < 4; i++) press(next())
+      expect(container.querySelectorAll('button')[0]).toBe(prev())
+      for (let i = 0; i < 8 && prev(); i++) {
+        prev()!.focus()
+        press(prev())
+      }
+      expect(lastScroll()).toBe(0)
+      expect(prev()).toBeNull()
+      expect(container.querySelector('.fbooks3d__book')).toHaveFocus()
+    })
+
+    it('처음으로 가던 줄을 눌러 세우면 다시 있다. 창이 열려 있으면 눌러도 넘기지 않는다', () => {
+      vi.useFakeTimers()
+      const { settle, lastScroll, down, up } = setup()
+      settle(ROW_6)
+      press(next())
+      fireEvent.click(prev()!)
+      expect(prev()).toBeNull()
+      settleMotion(48)
+      down(300, 380)
+      up(300, 380)
+      settleMotion()
+      expect(lastScroll()).toBeGreaterThan(0)
+      expect(prev()).toBeInTheDocument()
+      const at = lastScroll()
+      const dialog = document.createElement('dialog')
+      dialog.setAttribute('open', '')
+      document.body.append(dialog)
+      press(prev())
+      dialog.remove()
+      expect(lastScroll()).toBe(at)
+    })
+
+    it('모양은 `>`와 같고 왼쪽 끝에 놓인다: 꺾쇠만 좌우로 뒤집는다', () => {
+      const css = readFileSync(resolve(process.cwd(), 'src/fields/fields.css'), 'utf8')
+      const rule = (selector: string) => css.slice(css.indexOf(`${selector} {`)).split('}')[0]
+      expect(css.replace(/\r/g, '')).toContain('.fbooks3d__prev,\n.fbooks3d__next {')
+      expect(rule('.fbooks3d__prev')).toContain('left: 0')
+      expect(css.replace(/\r/g, '')).toContain('\n.fbooks3d__prev::before {\n  scale: -1 1;')
+      expect(css).toContain('.fbooks3d__prev:hover')
+      expect(css).toContain('.fbooks3d__prev:focus-visible')
+    })
   })
 
   it('키: 다 돌기 전, 세 권 이하, 화면이 보이지 않을 때, 창이 열려 있을 때는 넘기지 않는다', () => {
