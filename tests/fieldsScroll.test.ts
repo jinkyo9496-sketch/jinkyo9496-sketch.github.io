@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { fieldBooks, fields } from '../src/data/fields'
-import { facingBookBox, fieldsView, projectPoint, rowPlan, scrollRange, scrollStops, sizeOf, type BookSize } from '../src/fields3d/motion'
+import { facingBookBox, FIELDS_LAYOUT, fieldsView, projectPoint, rowPlan, scrollRange, scrollStops, sizeOf, type BookSize } from '../src/fields3d/motion'
 import {
   FIELDS_SCROLL,
   releaseVelocity,
+  restScroll,
   revealScroll,
   rubberBand,
   scrollMoving,
@@ -207,28 +208,59 @@ describe('가려진 책이 보이게 넘기기 (revealScroll)', () => {
   })
 })
 
+describe('저자 화면으로 내려갈 때 맨 앞 책을 다 보이게 (restScroll. 2026-12-08)', () => {
+  const stops = [0, 224, 448, 600, 600, 600, 600]
+  const FADE = 60
+  /**
+   * 멈춘 책의 자리: 첫 책의 왼쪽 끝 78px, 224px 간격, 폭 100px. 스크롤한 만큼 왼쪽으로 간다.
+   * 실제 화면처럼 책 사이 틈(124px)이 첫 책의 왼쪽 여백보다 넓다: 멈출 자리에서는 앞의 책이 서랍 속에 다 들어가 있다
+   */
+  const boxes = (scroll: number) => stops.map((_, i) => ({ left: 78 + i * 224 - scroll, width: 100 }))
+
+  it('맨 앞에 보이는 책이 서랍 입구(옅어지는 폭)에 걸려 있으면 그 책이 멈출 자리로 되돌린다(줄이 오른쪽으로 밀린다)', () => {
+    expect(restScroll(100, boxes(100), stops, FADE, MAX)).toBe(0)
+    expect(restScroll(300, boxes(300), stops, FADE, MAX)).toBe(224)
+  })
+
+  it('끝까지 넘긴 줄에서도 왼쪽에 걸린 책을 다 보이게 한다', () => {
+    expect(restScroll(MAX, boxes(MAX), stops, FADE, MAX)).toBe(448)
+  })
+
+  it('맨 앞 책이 이미 다 보이면 그대로 둔다', () => {
+    expect(restScroll(0, boxes(0), stops, FADE, MAX)).toBe(0)
+    expect(restScroll(224, boxes(224), stops, FADE, MAX)).toBe(224)
+  })
+
+  it('서랍 속에 다 들어간 책은 보지 않는다. 자리를 모르는 책(null)도 건너뛴다', () => {
+    const at = boxes(280)
+    expect(restScroll(280, [null, ...at.slice(1)], stops, FADE, MAX)).toBe(224)
+  })
+})
+
 describe('멈춘 줄의 자리 (motion.ts: scrollStops · facingBookBox)', () => {
   const view = fieldsView({ width: 1020, height: 762 })
   const sizesOf = (name: string): BookSize[] => fieldBooks(fields.find((f) => f.name === name)!).map(sizeOf)
   const environment = sizesOf('환경') // 5권: 네 권 이상이라 끌어 넘긴다
   const art = sizesOf('예술')
 
-  it('책마다 멈출 자리: 그 책이 첫 책의 자리에 오는 스크롤, 범위를 넘으면 끝', () => {
+  it('책마다 멈출 자리: 그 책의 가운데가 빨간 선(FIELDS_LAYOUT.focus)에 오는 스크롤. 0보다 앞이면 0, 끝은 마지막 책 (2026-12-08 5차)', () => {
     const plan = rowPlan(environment)
     const max = scrollRange(environment, view)
     const stops = scrollStops(environment, view)
     expect(stops).toHaveLength(environment.length)
     expect(stops[0]).toBe(0)
-    expect(stops[1]).toBeCloseTo(plan.facing[1] - environment[1].width / 2 - (plan.facing[0] - environment[0].width / 2), 9)
+    stops.slice(1).forEach((s, k) => expect(s).toBeCloseTo(plan.facing[k + 1] - FIELDS_LAYOUT.focus, 9))
     stops.forEach((s, i) => {
       expect(s).toBeLessThanOrEqual(max + 1e-12)
-      if (i) expect(s).toBeGreaterThanOrEqual(stops[i - 1])
+      if (i) expect(s).toBeGreaterThan(stops[i - 1])
     })
     expect(stops[stops.length - 1]).toBeCloseTo(max, 9)
   })
 
-  it('세 권 이하는 멈출 자리가 모두 0이다', () => {
-    expect(scrollStops(art, view)).toEqual([0, 0, 0])
+  it('세 권이어도 마지막 책이 빨간 선에 올 때까지 넘긴다', () => {
+    const stops = scrollStops(art, view)
+    expect(stops[0]).toBe(0)
+    expect(stops[2]).toBeCloseTo(rowPlan(art).facing[2] - FIELDS_LAYOUT.focus, 9)
   })
 
   it('멈춘 책의 화면 자리는 정면을 본 표지의 네 모서리를 감싸는 상자다', () => {

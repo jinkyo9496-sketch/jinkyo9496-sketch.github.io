@@ -49,7 +49,9 @@ const SOFT = 0.7
 
 /** 서·가·명·강의 점 넷: 점마다 내려와 찍히는 때(`intro.css`의 등장 박자)에 "틱"(`penDot`) */
 export const introDotCues = (): Cue[] =>
-  Array.from({ length: INTRO_DOTS.count }, (_, i) => cue('penDot', INTRO_DOTS.atMs + i * INTRO_DOTS.gapMs + INTRO_DOTS.fallMs))
+  Array.from({ length: INTRO_DOTS.count }, (_, i) =>
+    cue('penDot', INTRO_DOTS.atMs + i * INTRO_DOTS.gapMs + INTRO_DOTS.fallMs),
+  )
 
 /**
  * 웰컴 자리 ↔ 서가의 책 줄(`intro/lineup.ts`).

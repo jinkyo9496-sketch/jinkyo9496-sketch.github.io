@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { books } from '../src/data/books'
-import { fieldBooks, fieldIndexOfBook, fieldLabel, fields, type Field } from '../src/data/fields'
+import { fieldBooks, fieldIndexOfBook, fieldLabel, fields, stepInField, type Field } from '../src/data/fields'
 
 describe('학제 데이터', () => {
   it('학문은 열하나이고, 정해진 순서다(처음은 철학)', () => {
@@ -75,5 +75,21 @@ describe('학제 데이터', () => {
   it('fieldLabel은 읽기 도구용 이름이다: 학문 이름과 권수', () => {
     expect(fieldLabel({ name: '철학', nos: [5, 18, 24, 32] })).toBe('철학, 4권')
     expect(fieldLabel({ name: '환경', nos: [11, 31, 33, 34, 35, 37, 39] })).toBe('환경, 7권')
+  })
+})
+
+describe('stepInField: 그 학문 안에서 한 권 앞뒤로(2026-12-08. 분류 보기에서 연 상세 창)', () => {
+  it('학문에 적힌 순서대로 넘기고 끝에서 처음으로 돈다', () => {
+    const nos = fields[0].nos
+    expect(stepInField(nos[0], 1, books.length)).toBe(nos[1])
+    expect(stepInField(nos[0], -1, books.length)).toBe(nos[nos.length - 1])
+    expect(stepInField(nos[nos.length - 1], 1, books.length)).toBe(nos[0])
+  })
+
+  it('목록에 아직 없는 권(권수보다 큰 번호)은 건너뛰고, 어느 학문에도 없는 번호는 그대로 돌려준다', () => {
+    const nos = fields[0].nos
+    const count = nos[nos.length - 1] - 1
+    expect(stepInField(nos[0], -1, count)).toBe(nos[nos.length - 2])
+    expect(stepInField(9999, 1, books.length)).toBe(9999)
   })
 })

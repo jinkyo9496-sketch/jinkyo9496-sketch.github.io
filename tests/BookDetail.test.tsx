@@ -36,6 +36,18 @@ const open = async (blurbs: Record<number, Blurb> = {}) => {
 }
 
 describe('Opening the detail', () => {
+  it('writes the volume as a superscript after the title, two digits, with no 서가명강 NN line above it (2026-12-08)', async () => {
+    render(<App initial={{ screen: 'shelf', index: 4 }} blurbs={{}} />)
+    await userEvent.click(bookButton(5))
+    expect(dialog().textContent).not.toContain('서가명강 05')
+    expect(dialog().querySelector('.detail__series')).toBeNull()
+    const no = title().querySelector('sup.detail__no')!
+    expect(no.textContent).toBe('05')
+    expect(no).toHaveAttribute('aria-hidden', 'true')
+    // 창의 이름은 도서명 그대로다
+    expect(dialog()).toHaveAccessibleName(books[4].title)
+  })
+
   it('is closed at first; the centre book opens it on the current book', async () => {
     render(<App initial={AT_47} blurbs={{}} />)
     expect(screen.queryByRole('dialog')).toBeNull()
@@ -43,7 +55,7 @@ describe('Opening the detail', () => {
     expect(dialog()).toHaveAttribute('open')
     expect(dialog()).toHaveAccessibleName('외계인을 만나는 가장 확실한 방법')
     expect(title()).toHaveTextContent('외계인을 만나는 가장 확실한 방법')
-    expect(inDialog().getByText('서가명강 47')).toBeInTheDocument()
+    expect(title().querySelector('.detail__no')!.textContent).toBe('47')
     expect(inDialog().getByText('심민섭 지음')).toBeInTheDocument()
     expect(inDialog().getByText('2026년 11월 4일')).toBeInTheDocument()
     const link = inDialog().getByRole('link', { name: '알라딘에서 보기' })
@@ -60,7 +72,7 @@ describe('Opening the detail', () => {
     fireEvent.keyDown(window, { key: 'ArrowLeft' })
     await userEvent.click(bookButton(46))
     expect(title()).toHaveTextContent('한비자, 권력의 법칙')
-    expect(inDialog().getByText('서가명강 46')).toBeInTheDocument()
+    expect(title().querySelector('.detail__no')!.textContent).toBe('46')
     expect(inDialog().getByText('2026년 8월 31일')).toBeInTheDocument()
   })
 

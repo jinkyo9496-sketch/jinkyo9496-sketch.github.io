@@ -130,3 +130,26 @@ export function revealScroll(scroll: number, box: { left: number; width: number 
   if (box.left < 0) return clamp(scroll + box.left - margin, 0, max)
   return clamp(scroll, 0, max)
 }
+
+/**
+ * 분류 보기의 끝에서 저자 화면으로 내려갈 때(2026-12-08 편집자 요청) 줄을 놓을 스크롤: 맨 앞에 보이는 책(오른쪽 끝이 책 자리의
+ * 왼쪽 끝을 넘어 보이는 첫 책)의 왼쪽이 서랍 입구에서 옅어지는 폭(fade) 안에 걸려 있으면, 그 책이 멈출 자리(stops)로 되돌린다:
+ * 줄이 오른쪽으로 밀려 그 책의 앞표지가 다 보인다. 이미 다 보이면 그대로다. boxes는 지금 스크롤에서 책마다의 화면 자리
+ * (책 자리의 왼쪽 끝 = 0. 모르면 null)
+ */
+export function restScroll(
+  scroll: number,
+  boxes: readonly ({ left: number; width: number } | null | undefined)[],
+  stops: readonly number[],
+  fade: number,
+  max: number,
+) {
+  const here = clamp(scroll, 0, max)
+  for (let i = 0; i < boxes.length; i++) {
+    const box = boxes[i]
+    if (!box || box.left + box.width <= 0) continue
+    if (box.left >= fade) return here
+    return clamp(Math.min(here, stops[i] ?? here), 0, max)
+  }
+  return here
+}

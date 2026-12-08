@@ -1,4 +1,4 @@
-/* 헤더·하단 바·권수 다이얼. 색은 :root 토큰만 쓴다. 둥근 모서리·그라데이션·그림자 없음. */
+/* 헤더·하단 바·권수 다이얼. 색은 :root 토큰만 쓴다. 둥근 모서리·그라데이션·그림자 없음(예외: 맨 아래 포인터 옆 안내 글 `.phint`의 타원형 상자와 옅은 그림자. 편집자 요청). */
 
 /* ── `[ 라벨 ]` 버튼 ─────────────────────────────────────────── */
 /* 글자는 작지만 누르는 영역은 44px. 강조(hover·focus)는 안쪽 글자 상자에만 준다. */
@@ -116,6 +116,11 @@
   transition: opacity var(--page-clear) linear;
 }
 
+/* 저자 화면의 암전(.app[data-dark]): 바탕이 늦게, 천천히 어두워지므로 로고도 같은 박자로 바뀐다(먼저 희어지면 밝은 헤더 위에서 사라진다) */
+.app[data-dark] .logo__pair > .logo__img {
+  transition: opacity var(--dim-ms) var(--ease-shelf) var(--dim-delay);
+}
+
 .logo[data-show='ink'] .logo__img[data-for='ink'],
 .logo[data-show='paper'] .logo__img[data-for='paper'],
 .logo[data-show='ink-mono'] .logo__img[data-for='ink-mono'],
@@ -137,7 +142,7 @@
 }
 
 /* ── 하단 바 ─────────────────────────────────────────────────── */
-/* 서가 아래의 한 줄: 가운데에 권수 다이얼 */
+/* 서가 아래의 한 줄: 가운데에 권수 다이얼, 왼쪽 끝에 `분류로 보기` */
 .bar {
   grid-row: 3;
   display: grid;
@@ -158,11 +163,156 @@
   height: var(--footer-h);
 }
 
-/* 좁은 화면: 다이얼이 폭을 다 쓴다 */
+.bar__view {
+  grid-column: 1;
+  grid-row: 1;
+  justify-self: start;
+}
+
+/*
+ * ── 보기를 바꾸는 글자 버튼 ──────────────────────────────────
+ * `분류로 보기`(서가의 하단 바)·`서가로 보기`(분류로 보기의 같은 자리). 2026-12-08 편집자 요청: 대괄호로 묶지 않고, 연한 회색
+ * Pretendard 글자이다가 마우스 포인터를 대면 검게 반응한다. 평소의 색은 `--ink-2`와 `--ink-faint` 사이다(종이색 위 약 2.6:1.
+ * "연한 회색"이면서 서가의 옅은 바탕색 위에서도 보이는 값). 본문 대비 기준(4.5:1)의 예외다(docs/design-system.md):
+ * 포인터·키보드 포커스에서는 먹색이 된다. 글자는 16px(같은 날 편집자 "잘 안 보여서" 13px에서 키웠다).
+ */
+.viewtoggle {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin: 0 0 0 -8px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: color-mix(in srgb, var(--shelf-ink-2) 55%, var(--shelf-ink-faint));
+  -webkit-appearance: none;
+  appearance: none;
+  cursor: pointer;
+  transition:
+    color 160ms linear,
+    opacity 200ms linear,
+    visibility 0s linear;
+}
+
+/*
+ * 감춘 쪽(2026-12-08): 서가의 `분류로 보기`는 왼쪽 여백의 큰 글자와 왼쪽 아래의 것 가운데 하나만 보인다(`chrome/sideToggle.ts`).
+ * 감춘 쪽은 자리에 남아 옅어진다(그동안 inert·aria-hidden). 옅어진 뒤에 visibility를 거둔다
+ */
+.viewtoggle[data-off] {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    color 160ms linear,
+    opacity 200ms linear,
+    visibility 0s linear 200ms;
+}
+
+/*
+ * 서가 왼쪽의 `분류로 보기`(2026-12-08 편집자 요청: "좌측 책 중앙 높이에 볼드한 프리텐다드 서체로, 원래는 회색이다가 마우스
+ * 올리면 검은색"). 서가 칸과 같은 칸(.stage의 둘째 줄)을 덮는 판 위, 1권일 때 비어 있는 왼쪽 여백의 한가운데(--side-center), 책의 세로 가운데
+ * (칸 가운데에서 --side-lift만큼 위: 서가의 --lift와 같은 값. ShelfSideToggle이 넣는다)에 놓인다. 색은 .viewtoggle 그대로
+ * (평소 연한 회색, 포인터·포커스에서 먹색), 글자만 굵고 크다.
+ * 판은 서가 캔버스(.shelf-canvas, z-index 1) 밑(0)에 깔린다: 책이 왼쪽으로 오면 글자를 덮는다(같은 날 편집자 "글자가 책에
+ * 덮혀 점점 사라지다가"). 서가의 누름판(.shelf__hit)보다는 위라 글자가 누름을 받는다. 판 자체는 누름을 통과시킨다.
+ */
+.stage__side {
+  grid-row: 2;
+  grid-column: 1;
+  position: relative;
+  z-index: 0;
+  min-height: 0;
+  pointer-events: none;
+}
+
+/*
+ * 글자 크기·굵기·자간은 서가 위 표제 띠(titleBand.css의 .band)와 같다(같은 날 편집자 "위 도서 표제들과 비슷한 정도로").
+ * 자리: 글자의 가운데가 --side-center(1권일 때 비어 있는 왼쪽 여백의 한가운데. ShelfSideToggle이 잰다)에 온다
+ * (같은 날 편집자 "파란 선 한 가운데"). 안쪽 여백이 양쪽 8px로 같아 버튼의 가운데가 글의 가운데다. 바깥 여백은 쓰지 않는다.
+ * 버튼은 누름을 받지 않고, 덮이지 않은 부분(오른쪽에서 --side-cover만큼 뺀 자리)의 ::after가 받는다: 글자를 덮은 책을 누르면
+ * 그 책이 눌린다.
+ */
+.stage__side-toggle {
+  position: absolute;
+  left: var(--side-center);
+  top: calc(50% - var(--side-lift, 0px));
+  translate: -50% -50%;
+  margin: 0;
+  font-size: var(--band-size);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.stage__side-toggle::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  right: var(--side-cover, 0px);
+  pointer-events: auto;
+}
+
+.stage__side-toggle[data-off]::after {
+  pointer-events: none;
+}
+
+/* 평면 표지(CSS 서가)는 캔버스가 없어 글자가 책 밑에 깔리지 않는다: 덮인 부분을 잘라 책 뒤로 들어간 것처럼 보인다 */
+.stage__side[data-flat] .stage__side-toggle {
+  clip-path: inset(0 var(--side-cover, 0px) 0 0);
+}
+
+/* 다 덮여 꺼질 때는 책이 다 지나간 뒤(--dur-shelf)에 꺼진다: 그동안 글자는 지나가는 책에 덮여 사라진다 */
+.stage__side-toggle[data-covered] {
+  transition:
+    color 160ms linear,
+    opacity 200ms linear var(--dur-shelf),
+    visibility 0s linear calc(var(--dur-shelf) + 200ms);
+}
+
+/* 왼쪽 아래의 `분류로 보기`도 그때(책이 다 지나가 왼쪽의 글자가 다 덮인 뒤) 나온다 */
+.bar__view:not([data-off]) {
+  transition:
+    color 160ms linear,
+    opacity 200ms linear var(--dur-shelf),
+    visibility 0s linear;
+}
+
+@media (hover: hover) {
+  .viewtoggle:hover {
+    color: var(--ink);
+  }
+}
+
+.viewtoggle:focus-visible {
+  color: var(--ink);
+  outline: none;
+}
+
+/* 포커스 테두리는 Tab으로 다닐 때만(`app/tabbing.ts`) */
+:root[data-tabbed] .viewtoggle:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -4px;
+}
+
+/* 좁은 화면: 다이얼이 폭을 다 쓴다. `분류로 보기`는 그 위 줄의 왼쪽 끝으로 올라간다 */
 @media (max-width: 560px) {
   .bar {
+    position: relative;
     grid-template-columns: minmax(0, 1fr);
     justify-items: center;
+  }
+
+  .bar__view {
+    position: absolute;
+    bottom: 100%;
+    left: var(--page-pad);
   }
 
   .bar__dial {
@@ -273,4 +423,45 @@
 :root[data-tabbed] .dial__tick:focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: -8px;
+}
+
+/*
+ * ── 포인터 옆의 안내 글 ─────────────────────────────────────
+ * (2026-12-07. `PointerHint.tsx`) 서가의 정면에 나온 책·책 페이지의 떠 있는 책 위에서 포인터가 멈추면
+ * 바로 오른쪽에 한 글자씩 찍히듯 나온다. 글자는 종이색(웰컴 화면의 흰색 `--shelf-paper`)의 약간 타원형 상자 안에 놓인다
+ * (2026-12-07 편집자 요청: 둥근 모서리 금지의 예외. 처음에는 상자 없이 먹 글자에 종이색 번짐이었다). 상자는 처음부터 글 전체의 크기로 나오고 글자만 차례로 찍힌다.
+ * 저자 화면의 `.authors__hint`(`authors.css`)와 같은 상자·같은 박자다(글자가 찍히는 간격 70ms: `POINTER_HINT.charMs`. 처음의 35ms에서 편집자 요청으로 늘렸고 저자 화면도 같은 날 맞췄다).
+ */
+.phint {
+  position: fixed;
+  z-index: 30;
+  translate: var(--hint-gap, 14px) -50%;
+  pointer-events: none;
+  white-space: pre;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: var(--shelf-paper);
+  box-shadow: 0 2px 10px var(--shadow);
+  color: var(--shelf-ink);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+
+/* 오른쪽에 자리가 없으면 포인터의 왼쪽에 */
+.phint[data-side='left'] {
+  translate: calc(-100% - var(--hint-gap, 14px)) -50%;
+}
+
+.phint > span {
+  opacity: 0;
+  animation: phint-type 1ms steps(1, end) forwards;
+  animation-delay: calc(var(--i) * var(--hint-step, 70ms));
+}
+
+@keyframes phint-type {
+  to {
+    opacity: 1;
+  }
 }

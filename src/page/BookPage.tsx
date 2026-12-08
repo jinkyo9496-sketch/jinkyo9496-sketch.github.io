@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
+import { READ_HINT, usePointerHint } from '../chrome/PointerHint'
 import { VolumeDial } from '../chrome/VolumeDial'
 import { blurbs as allBlurbs, type Blurb } from '../data/blurbs'
 import { editorNotes as allNotes } from '../data/editorNotes'
@@ -6,7 +7,7 @@ import { authorIntros as allIntros, type AuthorIntro } from '../data/authorIntro
 import { coverColorFor } from '../data/bookColors'
 import { sheetAccent } from '../data/colorMath'
 import { tocs as allTocs, type TocEntry } from '../data/tocs'
-import type { Book } from '../data/books'
+import { volumeNo, type Book } from '../data/books'
 import { kyoboUrl, storeLinks } from '../data/stores'
 import { STORE_LOGOS, type StoreLogo } from './storeLogos'
 import { affiliations as allAffiliations } from '../data/affiliations'
@@ -91,7 +92,7 @@ const accentOf = (book: Book): CSSProperties | undefined => {
   return cover ? ({ '--accent': sheetAccent(cover) } as CSSProperties) : undefined
 }
 
-/** 책 한 권의 글: 시리즈 번호, 제목, 부제, 저자와 소속('서울대학교'는 뺀다), 그 아래 이름표가 붙은 줄들(책 소개, 편집자의 한 마디, 목차, 저자 소개, 자세히 보기). 제목은 heading(없으면 장식용 복사본) */
+/** 책 한 권의 글: 제목(바로 뒤에 위첨자 권 번호), 부제, 저자와 소속('서울대학교'는 뺀다), 그 아래 이름표가 붙은 줄들(책 소개, 편집자의 한 마디, 목차, 저자 소개, 자세히 보기). 제목은 heading(없으면 장식용 복사본) */
 function Text({
   book,
   blurb,
@@ -113,13 +114,19 @@ function Text({
 }) {
   return (
     <>
-      <p className="bookpage__series">서가명강 {book.no}</p>
+      {/* 권 번호는 제목 바로 뒤의 위첨자다(2026-12-08 편집자 요청: 제목 위의 `서가명강 NN` 줄을 없앴다). 장식: 제목의 이름은 도서명 그대로 */}
       {heading ? (
         <h1 id="bookpage-title" className="bookpage__title" tabIndex={-1}>
           {book.title}
+          <sup className="bookpage__no" aria-hidden="true">
+            {volumeNo(book.no)}
+          </sup>
         </h1>
       ) : (
-        <p className="bookpage__title">{book.title}</p>
+        <p className="bookpage__title">
+          {book.title}
+          <sup className="bookpage__no">{volumeNo(book.no)}</sup>
+        </p>
       )}
       {blurb?.subtitle && <p className="bookpage__subtitle">{blurb.subtitle}</p>}
       {/* 저자는 줄을 따로 잡지 않고 부제 바로 아래에 둔다(2026-11-27) */}
@@ -245,6 +252,19 @@ export function BookPage({
   leaving = false,
 }: Props) {
   const book = books[currentIndex]
+  // 떠 있는(덮인) 책 위에서 마우스 포인터가 멈추면 포인터 옆에 "읽어 보기"가 나온다(2026-12-07. `chrome/PointerHint.tsx`. 터치에는 없다)
+  const tip = usePointerHint(READ_HINT)
+  const dropTip = tip.drop
+  // 책이 펼쳐지거나 닫히거나 다른 권으로 넘어가면 거둔다(포인터가 다시 움직여 멈추면 새로 나온다)
+  useEffect(() => {
+    dropTip()
+  }, [spread > 0, leaving, currentIndex])
+  // 미리보기가 끝난 면(빈 종이) 위에서 멈추면 같은 안내 글로 "이어서 읽기"가 나온다(2026-12-08 편집자 요청: 면에 적던 낱말을 없애고 "읽어 보기"처럼. 같은 훅이라 빠르기·상자가 같다)
+  const endTip = usePointerHint(PREVIEW_END_LABEL)
+  const dropEndTip = endTip.drop
+  useEffect(() => {
+    dropEndTip()
+  }, [spread, leaving, currentIndex])
   // 펼친 책의 면 위에서 포인터가 위쪽·아래쪽 어디에 있는지 알린다(터치는 올려 둘 수 없으니 뺀다)
   const peekOn = (side: 'left' | 'right') => ({
     onPointerMove: (e: PointerEvent<HTMLElement>) => {
@@ -344,7 +364,20 @@ export function BookPage({
             style={{ '--cover-aspect': book.coverAspect, '--spine-aspect': book.spineAspect } as CSSProperties}
           >
             {spread === 0 ? (
-              <button type="button" className="bookpage__hit bookpage__hit--book" aria-label="펼쳐 보기" onClick={() => onSpread(1)} />
+              <button
+                type="button"
+                className="bookpage__hit bookpage__hit--book"
+                aria-label="펼쳐 보기"
+                onClick={() => {
+                  tip.drop()
+                  onSpread(1)
+                }}
+                onPointerMove={(e) => {
+                  if (e.pointerType === 'mouse') tip.rest(e.clientX, e.clientY)
+                }}
+                onPointerDown={tip.drop}
+                onPointerLeave={tip.drop}
+              />
             ) : (
               <>
                 <button
@@ -370,13 +403,23 @@ export function BookPage({
                 <button type="button" className="bookpage__hit bookpage__edge bookpage__edge--right" aria-label="뒤쪽으로 건너뛰기" {...edgeOn('right')} />
               </>
             )}
-            {/* 미리보기가 끝난 면: 빈 종이 위에 한 줄과 교보문고의 그 책 페이지로 가는 낱말(마지막 장이 다 넘어온 뒤에 나타난다) */}
+            {/* 미리보기가 끝난 면: 빈 종이 위에 한 줄만 적는다. 면 전체가 교보문고의 그 책 페이지로 가는 링크이고(글자 없음, 이름은 `이어서 읽기`), 그 위에서 포인터가 멈추면 포인터 옆에 `이어서 읽기`가 나온다(마지막 장이 다 넘어온 뒤에 나타난다) */}
             {storeEnd && spread > 0 && spread >= maxSpread && (
               <div className="bookpage__end">
                 <p className="bookpage__end-note">{PREVIEW_END_NOTE}</p>
-                <a className="bookpage__end-link" href={kyoboUrl(book)} target="_blank" rel="noopener noreferrer">
-                  <span className="bookpage__end-word">{PREVIEW_END_LABEL}</span>
-                </a>
+                <a
+                  className="bookpage__end-link"
+                  href={kyoboUrl(book)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={PREVIEW_END_LABEL}
+                  onClick={endTip.drop}
+                  onPointerMove={(e) => {
+                    if (e.pointerType === 'mouse') endTip.rest(e.clientX, e.clientY)
+                  }}
+                  onPointerDown={endTip.drop}
+                  onPointerLeave={endTip.drop}
+                />
               </div>
             )}
             {/* 지금 펼쳐진 자리는 보조 기술에만 알린다 */}
@@ -387,6 +430,8 @@ export function BookPage({
         </>
       )}
       {/* 책 아래의 권수 다이얼(서가의 하단 바와 같은 것). 선을 누르면 그 권의 책 페이지로 간다 */}
+      {tip.node}
+      {endTip.node}
       <VolumeDial className="bookpage__dial" books={books} currentIndex={currentIndex} onGo={onGo} data-open={spread > 0 || undefined} />
       {/* 내지 한 장: 책 옆에 놓인 종이. 색은 책의 대표색이 아니라 종이와 먹이다(어느 권에서나 같다) */}
       <div className="bookpage__sheet">

@@ -381,9 +381,10 @@
 /*
  * 옆으로 보이는 표지 면은 그늘이다: 책등에 가까운 앞쪽은 조금 덜 어둡고, 서가 안쪽으로 들어갈수록 짙다.
  * (앞표지는 책등이 왼쪽, 뒤표지는 오른쪽에 있다.)
+ * 색은 바탕을 따라 바뀌지 않는 --shelf-ink: 저자 화면의 암전에서 글자색(--ink)이 종이색이 되어도 그늘은 먹이다.
  */
 .book__face--back::after {
-  background: linear-gradient(to left, rgba(17, 17, 17, 0.7), var(--ink));
+  background: linear-gradient(to left, rgba(17, 17, 17, 0.7), var(--shelf-ink));
 }
 
 .book__face--front::after,
@@ -397,7 +398,7 @@
 }
 
 .book__face--front::after {
-  background: linear-gradient(to right, rgba(17, 17, 17, 0.7), var(--ink));
+  background: linear-gradient(to right, rgba(17, 17, 17, 0.7), var(--shelf-ink));
 }
 
 .book[data-current='true'] .book__face--front::after {

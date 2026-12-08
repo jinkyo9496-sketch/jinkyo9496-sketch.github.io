@@ -182,7 +182,10 @@ describe('내지 한 장의 모양 (tokens only)', () => {
     expect(sheetRule).toContain('color: var(--ink)')
     expect(sheetRule).toContain('pointer-events: auto')
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/)
-    expect(css).not.toMatch(/border-radius|gradient|italic/)
+    // 모서리는 살짝만 다듬는다(2026-12-04, 편집자 요청의 예외: 토큰 --corner). 그 밖의 둥근 모서리는 없다
+    // 위 두 모서리만이다: 종이의 아래는 화면 밖으로 이어진다
+    expect(sheetRule).toContain('border-radius: var(--corner) var(--corner) 0 0')
+    expect(css.replace('border-radius: var(--corner) var(--corner) 0 0', '')).not.toMatch(/border-radius|gradient|italic/)
   })
 
   it('sits a little clear of where the title band ends (60%: --book-right), and no wider than 600px (2026-11-27)', () => {

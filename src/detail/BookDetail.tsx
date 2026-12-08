@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { BracketButton, BracketLink } from '../chrome/BracketButton'
 import { blurbs as allBlurbs, type Blurb } from '../data/blurbs'
-import { aladinUrl, type Book } from '../data/books'
+import { aladinUrl, volumeNo, type Book } from '../data/books'
 import { play } from '../sound/play'
 import './detail.css'
 
@@ -13,6 +13,8 @@ interface Props {
   currentIndex: number
   onPrev: () => void
   onNext: () => void
+  /** 끝에서 막지 않는다(넘기는 쪽이 끝에서 처음으로 돌린다: 분류 보기에서 연 상세 창. 2026-12-08) */
+  loop?: boolean
   /** 권별 부제·소개. 없는 권은 그 자리를 비운다. 기본값은 `data/blurbs.ts` */
   blurbs?: Readonly<Record<number, Blurb>>
 }
@@ -71,14 +73,15 @@ export function BookDetail({
   currentIndex,
   onPrev,
   onNext,
+  loop = false,
   blurbs = allBlurbs,
 }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
   const book = books[currentIndex]
   const blurb = blurbs[book.no]
-  const atFirst = currentIndex <= 0
-  const atLast = currentIndex >= books.length - 1
+  const atFirst = !loop && currentIndex <= 0
+  const atLast = !loop && currentIndex >= books.length - 1
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -153,9 +156,12 @@ export function BookDetail({
             <Cover key={book.no} book={book} />
 
             <div className="detail__text">
-              <p className="detail__series">서가명강 {book.no}</p>
+              {/* 권 번호는 제목 바로 뒤의 위첨자다(2026-12-08: `서가명강 NN` 줄을 없앴다). 장식: 창의 이름은 도서명 그대로 */}
               <h2 id="detail-title" className="detail__title">
                 {book.title}
+                <sup className="detail__no" aria-hidden="true">
+                  {volumeNo(book.no)}
+                </sup>
               </h2>
               {blurb?.subtitle && <p className="detail__subtitle">{blurb.subtitle}</p>}
               <p className="detail__meta">

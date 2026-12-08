@@ -4,6 +4,7 @@ import {
   FEATURE_STEPS,
   FEATURE_TIMING,
   featureAfter,
+  featureReplay,
   featureCssVars,
   featureSchedule,
   featureStart,
@@ -124,5 +125,27 @@ describe('featureAfter: 화면이 바뀔 때 신간 소개가 어디서 시작�
     expect(featureAfter(done, 'shelf')).toEqual({ ...done, screen: 'shelf' })
     expect(featureAfter(run('shelf'), 'fields')).toEqual(run('fields'))
     expect(featureAfter(done, 'feature')).toBe(done)
+  })
+})
+
+describe('featureReplay: 다시 보기(2026-12-08 편집자 요청)', () => {
+  const run = (screen: FeatureRun['screen'], extra: Partial<FeatureRun> = {}): FeatureRun => ({
+    screen,
+    step: 'idle',
+    playing: false,
+    instant: false,
+    plays: 0,
+    ...extra,
+  })
+
+  it('신간 소개에서 부르면 웰컴에서 내려왔을 때처럼 처음(idle)부터 다시 돈다(전환 있음, 타이머는 새로)', () => {
+    expect(featureReplay(run('feature', { step: 'video', instant: true, plays: 2 }))).toEqual(
+      run('feature', { step: 'idle', playing: true, instant: false, plays: 3 }),
+    )
+  })
+
+  it('다른 화면에서는 아무것도 바꾸지 않는다(같은 객체)', () => {
+    const shelf = run('shelf', { step: 'video', plays: 1 })
+    expect(featureReplay(shelf)).toBe(shelf)
   })
 })

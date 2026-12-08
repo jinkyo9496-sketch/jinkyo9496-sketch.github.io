@@ -29,6 +29,7 @@ import {
   hoverYaw,
   planePointAt,
   requestItem,
+  dismissItem,
   returnFrame,
   rowPlan,
   scrollRange,
@@ -588,6 +589,16 @@ export function createFieldsScene({ canvas, colors, field, onRow }: FieldsSceneO
     invalidate()
   }
 
+  /** 분류 보기를 떠난다: 보이던 책이 서랍으로 들어가고 아무것도 나오지 않는다 */
+  function leave() {
+    if (!active || flight) return
+    hovered = null
+    hovers.clear()
+    direction = dismissItem(direction)
+    tellRow()
+    invalidate()
+  }
+
   function setActive(next: boolean) {
     if (next === active) return
     active = next
@@ -619,7 +630,7 @@ export function createFieldsScene({ canvas, colors, field, onRow }: FieldsSceneO
     invalidate()
   }
 
-  /** 스크롤을 범위 안으로 자른다. 끌 수 있는 줄(네 권 이상)은 양 끝을 저항 한도만큼 넘을 수 있다 */
+  /** 스크롤을 범위 안으로 자른다. 끌 수 있는 줄(두 권 이상: `scrollRange` > 0. 2026-12-08 5차)은 양 끝을 저항 한도만큼 넘을 수 있다 */
   function setScrollUnits(units: number) {
     // 서랍으로 들어가는 책은 끌어 넘겨 둔 자리에서 이어서 들어간다: 그동안에도 그 줄의 범위로 자른다
     const run = direction.current?.item ?? direction.leaving?.item
@@ -759,7 +770,7 @@ export function createFieldsScene({ canvas, colors, field, onRow }: FieldsSceneO
     return [px[0], px[1], px[2], px[3]]
   }
 
-  const handle: FieldsSceneHandle = { setStage, setField, setActive, setScroll, setHover, flyOut, flyIn, bookAt, bookBox, restore, dispose }
+  const handle: FieldsSceneHandle = { setStage, setField, setActive, leave, setScroll, setHover, flyOut, flyIn, bookAt, bookBox, restore, dispose }
 
   return {
     ...handle,

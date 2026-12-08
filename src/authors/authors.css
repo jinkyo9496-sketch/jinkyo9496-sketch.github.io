@@ -1,0 +1,456 @@
+/*
+ * 서가 아래 저자 화면(2026-12-04): 책의 아래쪽이 남은 서가 아래에 문구, 그 아래에 16:9 사진이 한 줄로 천천히 흐른다.
+ * 색은 :root 토큰만 쓴다. 둥근 모서리·테두리 없음(예외: 편집자 요청으로 사진 `.authors__item`의 `--corner`와 포인터 옆 안내 글 `.authors__hint`의 타원형 상자·옅은 그림자). 그라데이션은 사진 위 문장 밑의 깔개 하나뿐이다(읽히기 위한 것).
+ * 치수는 App이 재서 넣는 --authors-*(authors/layout.ts): --authors-top(저자 칸의 위. 서가 화면 안으로 올라와 있어 음수),
+ * --authors-h(저자 칸의 높이: 화면 맨 아래까지). 사진은 문구와 아래 여백을 빼고 남는 높이를 다 쓴다(폭은 화면의 2/3까지).
+ * 서체: 큰 문구와 작은 문구는 Pretendard(사이트 기본), 사진 위의 문장은 고운 돋움, 책과 저자 표기는 아스타 산스(둘 다 편집자 지정).
+ * 두 서체의 선언은 `app/fonts.css`에 있다(2026-12-07에 여기서 옮겼다: 웰컴의 주크박스의 문장도 고운 돋움을 쓴다). `Authors.tsx`가 불러온다.
+ */
+.screen--authors {
+  position: relative;
+  /* 서가 화면의 캔버스(z-index 1)보다 위: 저자 칸이 서가 화면의 아래쪽(하단 바 자리) 위로 올라와 놓인다 */
+  z-index: 2;
+  /* 빈 자리는 누름을 받지 않는다(저자 칸만 받는다) */
+  pointer-events: none;
+}
+
+.authors {
+  --authors-gap: clamp(8px, 1.2vw, 20px);
+  position: absolute;
+  top: var(--authors-top, 0px);
+  right: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  height: var(--authors-h, 50vh);
+  /* 사진 줄 아래의 여백 */
+  padding-bottom: clamp(12px, 2.4vh, 24px);
+  box-sizing: border-box;
+  /* 서가에 있을 때는 보이지 않는다(이 칸은 서가 화면의 하단 바 자리에 걸쳐 있다): 저자 화면으로 내려오며 나타난다 */
+  opacity: 0;
+  /* 높이: 사이트 소개 화면에서 사진 줄을 줄일 때(--about-squeeze) 화면이 올라가는 박자에 맞춘다 */
+  transition:
+    opacity 360ms linear,
+    height var(--dur-screen) var(--ease-shelf);
+  pointer-events: none;
+  /* 세로 쓸기는 화면 전환이 받는다(페이지는 스크롤하지 않는다) */
+  touch-action: pinch-zoom;
+  user-select: none;
+}
+
+.screens[data-screen='authors'] .authors,
+.screens[data-screen='about'] .authors {
+  opacity: 1;
+  transition-delay: 160ms;
+  pointer-events: auto;
+}
+
+/*
+ * 사이트 소개(2026-12-08): 낮은 창에서 소개 칸이 모자라면 제목을 헤더 뒤로 올리지 않고 사진 줄을 그만큼 줄인다
+ * (--about-squeeze. 넉넉한 창에서는 0이라 그대로다). 화면이 올라가는 박자에 맞춘다
+ */
+.screens[data-screen='about'] .authors {
+  height: calc(var(--authors-h, 50vh) - var(--about-squeeze, 0px));
+}
+
+/*
+ * 암전(2026-12-07 편집자: "도착하면 암전되듯 … 어둡게 … 영화관 배경처럼", "문구는 흰 글씨로"; 이어서 "위의 서가와 너무 색차이가 나서 어색"):
+ * 이 칸만 어둡게 하지 않고 화면 전체가 함께 어두워진다(App의 data-dark → index.css: 헤더와 서가 자리의 바탕도 먹색, 책만 밝게 남는다).
+ * 이 칸은 바탕을 칠하지 않는다. 문구의 색만 같은 박자(--dim-ms·--dim-delay: index.css의 .app)로 바꾼다.
+ */
+
+/*
+ * ── 문구 ── 큰 문구는 왼쪽, 세 줄의 작은 문구는 그 오른쪽에 붙어 아래(큰 문구의 글자 아래 끝)에 맞춘다. 서체는 Pretendard(사이트 기본).
+ * 작은 문구는 처음에 세 줄 높이를 큰 문구 높이에 맞췄다가 "글자 크기 좀 더 줄이고 행간도 줄여서 아래 맞춤"(2026-12-04)으로 바꿨다.
+ */
+.authors__copy {
+  --title: clamp(44px, 6.4vw, 104px);
+  --title-h: calc(var(--title) * 1.08);
+  flex: none;
+  display: flex;
+  /* 작은 문구의 마지막 줄을 큰 문구의 글줄에 맞춘다(아래 맞춤) */
+  align-items: flex-end;
+  align-items: last baseline;
+  justify-content: flex-start;
+  /* 작은 문구는 큰 문구의 오른쪽에 붙여 둔다 */
+  gap: clamp(12px, 1.5vw, 26px);
+  padding: 0 var(--page-pad) clamp(12px, 2.2vh, 24px);
+  /* 문구는 사이트의 기본 서체(Pretendard) 그대로다 */
+  color: var(--ink);
+  transition: color 240ms linear;
+}
+
+/* 암전과 함께 문구는 흰 글씨가 된다 */
+.screens[data-screen='authors'] .authors__copy,
+.screens[data-screen='about'] .authors__copy {
+  color: var(--shelf-paper);
+  transition: color var(--dim-ms) var(--ease-shelf) var(--dim-delay);
+}
+
+.authors__title {
+  flex: none;
+  margin: 0;
+  font-size: var(--title);
+  /* 2026-12-07 편집자: "굵기를 조금만 키워" → 500, "조금만 더" → 600 */
+  font-weight: 600;
+  line-height: var(--title-h);
+  letter-spacing: -0.03em;
+  outline: none;
+}
+
+.authors__lead {
+  flex: none;
+  margin: 0;
+  font-size: clamp(13px, 1.05vw, 16px);
+  line-height: 1.45;
+  /*
+   * 글줄(baseline)을 맞추면 큰 글자의 아래 끝이 작은 글자보다 더 내려온다(Pretendard의 한글은 글줄 아래로 글자 크기의 8.1%: 서체 파일의 글자 윤곽에서 잰 값).
+   * 그 차이만큼 내려, 작은 문구 마지막 줄의 글자 아래 끝을 큰 문구의 글자 아래 끝에 맞춘다(편집자: "밑에 딱 맞게")
+   */
+  translate: 0 calc((var(--title) - 1em) * 0.081);
+  color: var(--ink-soft);
+  transition: color 240ms linear;
+  word-break: keep-all;
+}
+
+/* 암전된 바탕 위의 작은 문구: 큰 문구보다 한 단계 가라앉은 밝은 회색(암전 바탕 --dusk 위 9.9:1) */
+.screens[data-screen='authors'] .authors__lead,
+.screens[data-screen='about'] .authors__lead {
+  color: var(--shelf-ink-faint);
+  transition: color var(--dim-ms) var(--ease-shelf) var(--dim-delay);
+}
+
+/* 작은 문구는 세 줄로 잡는다(줄마다 한 덩이) */
+.authors__lead > span {
+  display: block;
+  white-space: nowrap;
+}
+
+/* 좁은 화면: 나란히 놓을 폭이 없다. 작은 문구는 큰 문구 아래에 읽을 수 있는 크기로 */
+@media (max-width: 760px) {
+  .authors__copy {
+    display: block;
+  }
+
+  .authors__lead {
+    margin-top: 8px;
+    font-size: 14px;
+    line-height: 1.6;
+    translate: none;
+  }
+
+  .authors__lead > span {
+    white-space: normal;
+  }
+}
+
+/* ── 사진 줄 ── */
+.authors__strip {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  /* 사진 한 장의 폭이 화면의 2/3을 넘지 않는 높이까지 */
+  max-height: calc(66.667vw * 9 / 16);
+  /* 화면보다 긴 사진 줄을 여기서 잘라 둔다(스크롤 칸이 되지 않는 clip): 줄 안의 링크에 키보드 포커스가 와도 화면 틀(.app)이 옆으로 밀리지 않는다. 커진 사진의 위아래는 자르지 않는다 */
+  overflow-x: clip;
+  overflow-y: visible;
+}
+
+/* 좁은 화면에서는 사진 한 장이 화면 폭을 거의 다 쓴다(아래에 놓이는 문장이 들어갈 높이가 나온다) */
+@media (max-width: 760px) {
+  .authors__strip {
+    max-height: calc(92vw * 9 / 16);
+  }
+}
+
+.authors__track {
+  display: flex;
+  gap: var(--authors-gap);
+  width: max-content;
+  height: 100%;
+  transform: translate3d(var(--authors-flow, 0px), 0, 0);
+  will-change: transform;
+  cursor: grab;
+}
+
+.authors__track[data-dragging] {
+  cursor: grabbing;
+}
+
+.authors__item {
+  flex: none;
+  height: 100%;
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  /* 모서리를 살짝 다듬는다(--corner: 2026-12-04 편집자 요청의 예외) */
+  border-radius: var(--corner);
+  background: var(--ink-faint);
+  /* 문장의 글자 크기가 사진 높이를 따르게 */
+  container-type: size;
+  transition:
+    translate var(--authors-hover, 420ms) var(--ease-shelf),
+    scale var(--authors-hover, 420ms) var(--ease-shelf);
+}
+
+/* 포인터를 올린 사진은 제자리에서 커지고, 앞뒤의 사진은 커진 폭의 절반만큼 밀려난다(틈은 그대로) */
+.authors__item[data-push='self'] {
+  scale: var(--authors-scale, 1.05);
+}
+
+.authors__item[data-push='before'] {
+  translate: calc((var(--authors-scale, 1.05) - 1) * -50%) 0;
+}
+
+.authors__item[data-push='after'] {
+  translate: calc((var(--authors-scale, 1.05) - 1) * 50%) 0;
+}
+
+/* 사진 전체를 덮는 링크(2026-12-07): 누르면 그 저자의 유튜브 영상이 새 창으로 열린다. 끄는 동안에는 줄의 손 모양 커서 */
+.authors__link {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  cursor: pointer;
+  -webkit-user-drag: none;
+}
+
+.authors__track[data-dragging] .authors__link {
+  cursor: grabbing;
+}
+
+.authors__link:focus-visible {
+  outline: 2px solid var(--paper);
+  outline-offset: -4px;
+}
+
+/* 포인터 옆의 안내 글(2026-12-07): 사진 위에서 포인터가 멈추면 바로 오른쪽에 한 글자씩 빠르게 나온다.
+   글자는 종이색(웰컴 화면의 흰색)의 약간 타원형 상자 안에 놓인다(같은 날 편집자 요청: 서가·책 페이지의 `.phint`(`chrome.css`)와 같은 모양. 처음에는 상자 없이 종이색 글자에 어두운 번짐이었다) */
+.authors__hint {
+  position: absolute;
+  z-index: 3;
+  translate: var(--hint-gap, 14px) -50%;
+  pointer-events: none;
+  white-space: pre;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: var(--shelf-paper);
+  box-shadow: 0 2px 10px var(--shadow);
+  color: var(--shelf-ink);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+
+/* 오른쪽에 자리가 없으면 포인터의 왼쪽에 */
+.authors__hint[data-side='left'] {
+  translate: calc(-100% - var(--hint-gap, 14px)) -50%;
+}
+
+.authors__hint > span {
+  opacity: 0;
+  animation: authors-type 1ms steps(1, end) forwards;
+  animation-delay: calc(var(--i) * var(--hint-step, 70ms));
+}
+
+@keyframes authors-type {
+  to {
+    opacity: 1;
+  }
+}
+
+.authors__photo {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+/*
+ * 사진 위의 문장: 사진의 빈 쪽(data-side)에 놓고, 그 쪽에서 안으로 옅어지는 어두운 깔개를 깐다(글이 사진에 묻히지 않게.
+ * 편집자 요청 2026-12-04: 장식이 아니라 읽히기 위한 것이다). 글자 크기는 사진 높이를 따른다(cqh).
+ */
+.authors__quote {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0 5%;
+  background: linear-gradient(to right, var(--photo-scrim) 0%, var(--photo-scrim) 40%, transparent 70%);
+  color: var(--paper);
+  font-family: 'Gowun Dodum', 'Pretendard', system-ui, sans-serif;
+  font-size: clamp(12px, 4cqh, 26px);
+  line-height: 1.6;
+  word-break: keep-all;
+  pointer-events: none;
+}
+
+/* 편집자가 정한 줄바꿈대로: 줄마다 한 덩이, 줄 안에서는 꺾지 않는다 */
+.authors__lines > span {
+  display: block;
+  white-space: nowrap;
+}
+
+.authors__quote[data-side='right'] {
+  /* 글 덩이의 왼쪽 끝을 사진 폭의 62% 자리에 둔다 */
+  padding: 0 0 0 62%;
+  background: linear-gradient(to left, var(--photo-scrim) 0%, var(--photo-scrim) 40%, transparent 70%);
+}
+
+/*
+ * 책과 저자: 문장의 반대편에서 사람의 몸에 얹히지 않는 배경 자리에 도서명(권 번호는 위 첨자)과 소속·이름을 적는다.
+ * 높이는 사진마다 고른 --credit-top(authorPhotos.ts의 creditTop), 가로는 그 쪽 끝에서 --credit-x(creditInset, 기본 3%), 폭은 --credit-w(creditWidth, 기본 22%: 사람에 닿는 사진만 좁혀 줄을 나눈다). 깔개 없이 글자 둘레의 그림자로 읽힌다.
+ */
+.authors__credit {
+  position: absolute;
+  top: var(--credit-top, 30%);
+  left: var(--credit-x, 3%);
+  max-width: var(--credit-w, 22%);
+  margin: 0;
+  color: var(--paper);
+  font-family: 'Asta Sans', 'Pretendard', system-ui, sans-serif;
+  line-height: 1.45;
+  text-align: left;
+  /* 밝은 책장 배경(47·48권) 위에서도 읽히게 그림자를 여러 겹 겹친다 */
+  text-shadow:
+    0 0 2px var(--photo-scrim),
+    0 0 4px var(--photo-scrim),
+    0 0 8px var(--photo-scrim),
+    0 0 14px var(--photo-scrim),
+    0 0 22px var(--photo-scrim);
+  word-break: keep-all;
+  pointer-events: none;
+}
+
+.authors__credit[data-side='right'] {
+  right: var(--credit-x, 3%);
+  left: auto;
+  text-align: right;
+}
+
+.authors__book,
+.authors__by {
+  display: block;
+  /* 줄이 나뉠 때 한 낱말만 떨어지지 않게 고르게 나눈다 */
+  text-wrap: balance;
+}
+
+.authors__book {
+  font-size: clamp(12px, 3.4cqh, 21px);
+}
+
+.authors__book > sup {
+  margin-left: 0.25em;
+  font-size: 0.56em;
+  line-height: 1;
+  vertical-align: super;
+}
+
+.authors__by {
+  font-size: clamp(11px, 2.7cqh, 16px);
+}
+
+/*
+ * 작은 사진(높이 300px 미만: 좁은 화면, 낮은 창): 옆 자리에는 문장이 다 들어가지 않는다. 문장을 사진의 아래쪽에 폭을 다 써서
+ * 놓고(어느 쪽이든), 깔개도 아래에서 위로 옅어지게 한다.
+ */
+@container (max-height: 299px) {
+  .authors__quote,
+  .authors__quote[data-side='right'] {
+    align-items: flex-end;
+    padding: 0 5% 4%;
+    background: linear-gradient(to top, var(--photo-scrim) 0%, var(--photo-scrim) 42%, transparent 78%);
+    font-size: 12px;
+    line-height: 1.5;
+  }
+
+  /*
+   * 문장이 아래를 쓰므로 책과 저자는 위로 올라간다. 작은 사진에서는 사람 옆의 좁은 쪽에 글이 들어가지 않으므로,
+   * 사람이 없는 넓은 쪽(큰 사진에서 문장이 있던 쪽)의 위 구석에 둔다: 사람의 머리에 얹히지 않는다.
+   */
+  .authors__credit[data-side='right'] {
+    top: 6%;
+    right: auto;
+    left: 5%;
+    max-width: 44%;
+    text-align: left;
+  }
+
+  .authors__credit[data-side='left'] {
+    top: 6%;
+    right: 4%;
+    left: auto;
+    max-width: 38%;
+    text-align: right;
+  }
+
+  /* 작은 사진에서는 편집자의 줄바꿈을 풀고 폭에 맞춰 흘린다 */
+  .authors__lines > span {
+    display: inline;
+    white-space: normal;
+  }
+}
+
+/*
+ * 좌우 `<` `>`: 학제별 분류의 책 넘기기 버튼(fields.css의 .fbooks3d__prev/next)과 같은 꺾쇠. 사진 위에 놓이므로 종이색으로
+ * 그리고 옅은 그림자를 둔다. 사진이 끝없이 돌므로 늘 둘 다 있다.
+ */
+.authors__prev,
+.authors__next {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 72px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--paper);
+  -webkit-appearance: none;
+  appearance: none;
+  translate: 0 -50%;
+  cursor: pointer;
+  opacity: 0.82;
+  filter: drop-shadow(0 0 6px var(--cast));
+  transition: opacity 160ms linear;
+}
+
+.authors__prev {
+  right: auto;
+  left: 0;
+}
+
+.authors__prev::before,
+.authors__next::before {
+  content: '';
+  width: 20px;
+  height: 38px;
+  background: currentColor;
+  clip-path: polygon(0 0, 5.6px 0, 100% 50%, 5.6px 100%, 0 100%, calc(100% - 5.6px) 50%);
+}
+
+.authors__prev::before {
+  scale: -1 1;
+}
+
+@media (hover: hover) {
+  .authors__prev:hover,
+  .authors__next:hover {
+    opacity: 1;
+  }
+}
+
+.authors__prev:focus-visible,
+.authors__next:focus-visible {
+  opacity: 1;
+  outline: 2px solid var(--paper);
+  outline-offset: -2px;
+}

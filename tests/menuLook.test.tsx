@@ -90,7 +90,7 @@ describe('책 한 줄 (2026-11-25 편집자 요청)', () => {
     const author = block(wide, '.menu__book .menu__sub')
     expect(author).toContain('margin-left: auto;')
     expect(px(author, 'padding-left')).toBeGreaterThanOrEqual(8)
-    // 번호는 타이틀 띠의 `No.N`처럼 제목의 윗선에 맞춘 작은 글자다
+    // 번호는 타이틀 띠의 권 번호처럼 제목의 윗선에 맞춘 작은 글자다
     const no = block(wide, '.menu__no')
     expect(px(no, 'font-size')).toBeLessThan(px(block(wide, '.menu__item'), 'font-size'))
     expect(no).toContain('align-self: flex-start;')

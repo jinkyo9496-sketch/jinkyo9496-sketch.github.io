@@ -70,8 +70,12 @@ const pageRegion = () => document.querySelector<HTMLElement>('.bookpage:not([ari
 const dial = () => screen.getByRole('navigation', { name: '학문', hidden: true })
 const currentField = () => within(dial()).getByRole('button', { current: true, hidden: true }).textContent
 const bookArea = () => document.querySelector<HTMLElement>('.fbooks3d')!
+/** 책 자리의 책 버튼(같은 이름의 권수 다이얼 선이 하단 줄에 있다: 2026-12-08 5차) */
 const fieldBookButton = (no: number) =>
-  within(fieldsScreen()).getByRole('button', { name: `${no}권 ${books[no - 1].title}`, hidden: true })
+  within(fieldsScreen().querySelector<HTMLElement>('.fbooks3d__books')!).getByRole('button', {
+    name: `${no}권 ${books[no - 1].title}`,
+    hidden: true,
+  })
 /** 분류 화면의 보이지 않는 제목: 책 페이지를 닫고 돌아오면 포커스가 여기에 온다(책 둘레에 포커스 링이 생기지 않는다) */
 const fieldsTitle = () => document.querySelector<HTMLElement>('.fields__anchor')!
 const shelfCentre = () =>
@@ -214,8 +218,9 @@ describe('분류 화면의 3D 책 → 책 페이지 (WebGL, 책을 날릴 수 �
     clickBook(1)
     tick(BOOK_FLY_MS + 10)
     fireEvent.keyDown(window, { key: 'Escape' })
-    fireEvent.keyDown(window, { key: 'Home' })
-    fireEvent.keyDown(window, { key: 'ArrowUp' })
+    // 서가로는 `서가로 보기`로 돌아간다(2026-12-08: 분류 보기의 위아래 입력은 다이얼만 돌린다)
+    tick(3000)
+    fireEvent.click(screen.getByRole('button', { name: '서가로 보기' }))
     expect(onScreen()).toBe('shelf')
     tick(3000)
     await user.click(shelfCentre())
@@ -771,14 +776,20 @@ describe('분류 화면의 대체 화면: 표지 그림과 상세 창 (WebGL 없
     expect(shelfCentre()).toHaveAccessibleName(`3권 ${books[2].title}`)
   })
 
-  it('상세 창 안의 [ 이전 ] [ 다음 ]과 ←/→는 닫지 않고 책을 넘긴다(번호 순서)', async () => {
+  it('상세 창 안의 [ 이전 ] [ 다음 ]과 ←/→는 닫지 않고 그 학문의 책 안에서 넘긴다(2026-12-08: 끝에서 처음으로 돈다)', async () => {
     const { user } = setup()
+    // 환경: 11 · 31 · 34 · 37 · 39권
     await user.click(cover(34))
     await user.click(within(dialog()!).getByRole('button', { name: '다음' }))
-    expect(within(dialog()!).getByRole('heading', { name: books[34].title })).toBeInTheDocument()
+    expect(within(dialog()!).getByRole('heading', { name: books[36].title })).toBeInTheDocument()
     fireEvent.keyDown(dialog()!, { key: 'ArrowLeft' })
     fireEvent.keyDown(dialog()!, { key: 'ArrowLeft' })
-    expect(within(dialog()!).getByRole('heading', { name: books[32].title })).toBeInTheDocument()
+    expect(within(dialog()!).getByRole('heading', { name: books[30].title })).toBeInTheDocument()
+    // 첫 책(11권)에서 이전 = 마지막 책(39권): 끝에서 막지 않는다
+    fireEvent.keyDown(dialog()!, { key: 'ArrowLeft' })
+    expect(within(dialog()!).getByRole('button', { name: '이전' })).not.toHaveAttribute('aria-disabled')
+    await user.click(within(dialog()!).getByRole('button', { name: '이전' }))
+    expect(within(dialog()!).getByRole('heading', { name: books[38].title })).toBeInTheDocument()
     expect(onScreen()).toBe('fields')
     // 닫은 뒤 다른 표지를 열면 그 책부터다
     await user.click(within(dialog()!).getByRole('button', { name: '닫기' }))

@@ -1,4 +1,4 @@
-import { SOUNDS, type PlayOptions, type Sound, type SoundName } from './catalog'
+import { SOUNDS, SOUND_ON, type PlayOptions, type Sound, type SoundName } from './catalog'
 import type { Channel, Cue } from './cues'
 import { createFileEngine } from './engine'
 
@@ -36,6 +36,8 @@ const engine = () => injected ?? builtIn ?? SILENT
  * 여러 번 불러도 같다. `AudioContext`가 없는 환경에서는 아무 일도 하지 않는다
  */
 export function initSound() {
+  // 소리를 꺼 두었으면(`catalog.ts`의 `SOUND_ON`) 엔진을 만들지 않는다: 소리 없는 엔진이 받기만 한다
+  if (!SOUND_ON) return
   builtIn ??= createFileEngine()
 }
 

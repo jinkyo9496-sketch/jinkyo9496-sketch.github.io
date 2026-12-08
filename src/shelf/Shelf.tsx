@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
+import { SHELF_HINT, usePointerHint } from '../chrome/PointerHint'
 import type { Book } from '../data/books'
 import { play } from '../sound/play'
 import { tiltFor, tiltRotateValue } from './hover'
@@ -97,7 +98,16 @@ export function Shelf({
     el?.style.setProperty('--tilt', value)
     tilted.current = el
   }
+  // 정면에 나온 책 위에서 포인터가 멈추면 포인터 옆에 "자세히 보기"가 나온다(2026-12-07. `chrome/PointerHint.tsx`)
+  const tip = usePointerHint(SHELF_HINT)
+  const dropTip = tip.drop
+  // 책이 책등으로 꽂히거나(화면을 옮김) 누를 것이 없어지면, 포인터가 그대로 있어도 안내 글과 기다리던 것을 거둔다
+  const canOpen = !closed && onOpenCurrent !== undefined
+  useEffect(() => {
+    if (!canOpen) dropTip()
+  }, [canOpen])
   const clearHover = () => {
+    dropTip()
     setHover(null)
     setTilt('')
   }
@@ -105,6 +115,7 @@ export function Shelf({
   useEffect(() => {
     if (turnedAt.current.index === index) return
     turnedAt.current = { index, at: Date.now() }
+    dropTip()
     tilted.current?.style.removeProperty('--tilt')
     tilted.current = null
   }, [index])
@@ -249,6 +260,7 @@ export function Shelf({
         aria-hidden="true"
         onClick={(e) => {
           const i = bookAt(e).book
+          tip.drop()
           if (i === null) return
           // 판은 포커스를 받지 않으니, 가운데 책을 누르면 그 책의 버튼에 포커스를 둔다
           // (상세가 닫힐 때 돌아올 자리)
@@ -265,6 +277,9 @@ export function Shelf({
           e.currentTarget.dataset.over = actionable ? 'book' : ''
           // 끄는 동안에는 책이 반응하지 않는다
           if (sceneRef.current?.dataset.dragging) return
+          // 누르면 열리는 정면의 책 위에서만 안내 글을 기다린다(마우스 포인터일 때만. 책등·빈 자리·꽂혀 있는 동안에는 없다)
+          if (i === index && !closed && onOpenCurrent && canHover()) tip.rest(e.clientX, e.clientY)
+          else tip.drop()
           if (i !== hoverIndex) {
             setHover(i === null ? null : { book: i, at: index })
             // 책등이 뽑혀 나온다: 아주 작은 "톡"(`spinePull`. 가운데 책은 뽑히지 않는다. 촘촘한 반복은 `play`가 솎는다).
@@ -280,6 +295,7 @@ export function Shelf({
           clearHover()
         }}
       />
+      {tip.node}
     </section>
   )
 }

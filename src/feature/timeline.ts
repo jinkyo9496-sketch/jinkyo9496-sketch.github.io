@@ -140,3 +140,12 @@ export function featureAfter(prev: FeatureRun, screen: Screen): FeatureRun {
   if (screen === 'intro') return { screen, step: 'idle', playing: false, instant: false, plays: prev.plays }
   return { ...prev, screen, playing: false }
 }
+
+/**
+ * 다시 보기(2026-12-08 편집자 요청): 신간 소개에서 부르면 웰컴에서 내려왔을 때처럼 처음부터 다시 돈다.
+ * 다른 화면에서는 바꾸지 않는다(같은 객체)
+ */
+export function featureReplay(prev: FeatureRun): FeatureRun {
+  if (prev.screen !== 'feature') return prev
+  return { screen: prev.screen, step: 'idle', playing: true, instant: false, plays: prev.plays + 1 }
+}

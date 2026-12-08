@@ -49,6 +49,8 @@
   background: var(--paper);
   color: var(--ink);
   box-shadow: 0 24px 48px var(--shadow);
+  /* 위 두 모서리를 살짝 다듬는다(--corner: 2026-12-04 편집자 요청의 예외). 아래는 화면 밖으로 이어지므로 그대로 둔다 */
+  border-radius: var(--corner) var(--corner) 0 0;
   pointer-events: auto;
   animation: bookpage-fade 320ms linear var(--text-wait) both;
 }
@@ -79,15 +81,7 @@
   margin: 0;
 }
 
-.bookpage__series {
-  font-size: 13px;
-  font-weight: 500;
-  letter-spacing: 0.08em;
-  font-variant-numeric: tabular-nums;
-}
-
 .bookpage__title {
-  margin-top: 2px;
   /* 글 칸이 좁으므로(화면 폭의 40%에서 여백을 뺀 폭) 제목도 그에 맞춘다 */
   font-size: clamp(26px, 2.5vw, 40px);
   font-weight: 700;
@@ -96,6 +90,19 @@
   text-wrap: balance;
   word-break: keep-all;
   overflow-wrap: anywhere;
+}
+
+/* 권 번호: 제목 바로 뒤의 위첨자(두 자리 숫자. 2026-12-08). 글자의 윗선을 제목 글자의 윗선에 맞춘다 */
+.bookpage__no {
+  position: relative;
+  top: 0.55em;
+  margin-left: 0.3em;
+  font-size: 0.36em;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+  vertical-align: top;
 }
 
 /* 제목은 열릴 때 포커스만 받는다(읽히는 자리). 링은 그리지 않는다 */
@@ -436,8 +443,10 @@
 }
 
 /*
- * 미리보기가 끝난 면(마지막 펼침면의 오른쪽, 빈 종이): 한 줄과 교보문고로 가는 낱말 `이어서 읽기`(대괄호 없음).
- * 종이 위라 책 페이지의 대표색이 아니라 서가의 종이·먹을 쓴다(낱말의 포커스 선도 이 색을 따른다).
+ * 미리보기가 끝난 면(마지막 펼침면의 오른쪽, 빈 종이): 한 줄 "미리보기는 여기까지입니다."만 적는다.
+ * 2026-12-08 편집자 요청: 면에 적던 낱말 `이어서 읽기`를 없앴다. 대신 면 전체가 교보문고로 가는 링크이고,
+ * 그 위에서 마우스 포인터가 멈추면 포인터 옆에 `이어서 읽기`가 나온다(덮인 책의 "읽어 보기"와 같은 `chrome/PointerHint`: 빠르기·상자가 같다).
+ * 종이 위라 책 페이지의 대표색이 아니라 서가의 종이·먹을 쓴다(포커스 선도 이 색을 따른다).
  * 종이는 장면이 조명으로 그려 조금 어두울 수 있으니 옅은 먹(--ink-2)은 쓰지 않는다: 글은 먹이 살짝 빠진 색(--ink-soft)이다.
  * 자리는 오른쪽 면의 누르는 자리와 같고, 마지막 장이 다 넘어온 뒤(reader.ts의 READER.turn 860ms)에 나타난다:
  * 그 전에는 보이지도 눌리지도 포커스되지도 않는다(visibility: hidden. 방금 `다음 장`을 누른 자리라 잇달아 누르면 서점이 열릴 수 있다).
@@ -452,7 +461,6 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
   width: calc(var(--h) * var(--cover-aspect));
   height: var(--h);
   transform: translate(0, -50%);
@@ -461,41 +469,17 @@
   animation: bookpage-end-in 320ms linear 900ms both;
 }
 
-/*
- * 종이 위의 낱말은 조용하게(2026-11-26: 대괄호 없이 낱말만): 평소에는 먹이 살짝 빠진 색(--ink-soft)이고,
- * 포인터를 올리거나 포커스가 오면 먹색이 된다. 누르는 영역은 44px, 포커스의 선은 낱말을 두른다.
- */
+/* 면 전체를 덮는 링크(글자 없음. 이름은 aria-label). 키보드 포커스가 오면 면 안쪽에 선을 두른다 */
 .bookpage__end-link {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 0 6px;
-  color: var(--ink-soft);
-  font-size: 15px;
-  font-weight: 600;
-  text-decoration: none;
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
   pointer-events: auto;
-  transition: color 160ms linear;
-}
-
-.bookpage__end-word {
-  padding: 4px 5px;
-}
-
-@media (hover: hover) {
-  .bookpage__end-link:hover {
-    color: var(--ink);
-  }
 }
 
 .bookpage__end-link:focus-visible {
-  color: var(--ink);
-  outline: none;
-}
-
-.bookpage__end-link:focus-visible .bookpage__end-word {
   outline: 2px solid var(--ink);
-  outline-offset: 3px;
+  outline-offset: -8px;
 }
 
 .bookpage__end-note {

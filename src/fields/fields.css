@@ -1,21 +1,103 @@
-/* 학제별 분류 화면. 색은 :root 토큰만 쓴다. 헤더가 위에 겹쳐 있어 그 높이만큼 비운다. 둥근 모서리·장식 그라데이션 없음
-   (끝을 옅게 지우는 마스크 둘은 예외: 글자 다이얼의 위아래 끝, 책 캔버스의 서랍 입구). */
+/* 분류로 보기(학제별 분류. 2026-12-08부터 서가 화면의 다른 보기다). 색은 :root 토큰만 쓴다. 헤더가 위에 겹쳐 있어 그 높이만큼 비운다.
+   둥근 모서리·장식 그라데이션 없음(끝을 옅게 지우는 투명도 마스크 셋은 예외: 책 캔버스의 서랍 입구, 다이얼의 위아래 끝,
+   제목 띠의 왼쪽 끝(책 캔버스와 같은 선·폭). 색을 칠하지 않는다). */
 .fields {
   display: grid;
-  /* 내용 자리 하나: 헤더 아래부터 화면 맨 아래까지(`[ 서가로 ]`가 있던 아래 줄은 2026-11-24에 없앴다: 빈 상자가
-     다이얼을 자른 것처럼 보였다). 화면 제목은 보이지 않고(sr-only) 줄을 차지하지 않는다 */
-  grid-template-rows: minmax(0, 1fr);
+  /* 서가 화면과 같은 틀: 제목 띠 / 다이얼과 책 / 하단 줄(보기를 바꾸는 버튼). 화면 제목은 보이지 않고(sr-only) 줄을 차지하지 않는다 */
+  grid-template-rows: auto minmax(0, 1fr) var(--footer-h);
   grid-template-columns: minmax(0, 1fr);
   height: 100%;
   padding: var(--header-h) var(--page-pad) 0;
-  background: var(--paper);
+  /* 바탕은 칠하지 않는다: 서가 화면 위에 겹쳐 놓여 있고(index.css의 .screen--fields), 아래의 서가가 종이색을 칠한다 */
   color: var(--ink);
-  /* 세로 쓸기는 화면 전환이 받는다(페이지는 스크롤하지 않는다). 두 손가락 확대는 그대로 */
+  /* 세로 쓸기는 다이얼을 돌린다(페이지는 스크롤하지 않는다). 두 손가락 확대는 그대로 */
   touch-action: pinch-zoom;
 }
 
+/* 제목 띠를 감싸는 자리: 띠는 학문이 바뀔 때마다 새로 그려지므로, 저자 화면으로 걷히고 돌아오는 박자는 여기에 건다 */
+.fields__band {
+  grid-row: 1;
+  min-width: 0;
+}
+
 /*
- * 내용 자리: 헤더 아래부터 화면 맨 아래까지 전부. 왼쪽 28.6%는 글자 다이얼, 오른쪽 71.4%는 책이 들어올 자리.
+ * ── 제목 띠 ─────────────────────────────────────────────────
+ * 가리키는 학문의 책 이름이 서가의 타이틀 띠(band/titleBand.css)와 같은 글자로 한 줄에 놓인다(2026-12-08 편집자 요청).
+ * 책이 놓인 순서 그대로 첫 책의 왼쪽 끝에서 시작하고(그 왼쪽은 책과 같은 선에서 옅어지며 사라진다: 아래 6차), 넘치는 이름은 화면 오른쪽 끝에서 잘린다. 장식이다(`aria-hidden`: 책의 이름은
+ * 책 버튼이 읽어 준다). 학문이 바뀌면 새 띠가 옅게 나타난다.
+ */
+.ftitles {
+  display: flex;
+  min-width: 0;
+  /*
+   * 왼쪽 끝 = 책이 옅어지며 사라지는 선(2026-12-08 6차 편집자 "책 제목이 사라지는 선을 책이 사라지는 선과 맞춰주세요. 책이
+   * 흐려지며 사라지듯 책 제목도 흐려지듯"): `FieldBooks3D`가 `.fields`에 책 자리의 왼쪽 끝 --fbook-edge와 책 캔버스 마스크의
+   * 폭 --fbook-fade(`.fbooks3d__canvas`의 --edge-fade와 같은 값)를 넣는다. 띠는 그 선에서 같은 폭의 투명도 마스크로 옅어지고
+   * (색을 칠하지 않는다: 책 캔버스의 마스크와 같은 예외), 첫 제목은 전처럼 첫 책이 놓이는 자리 --fbook-start에서 시작한다
+   * (그 사이는 안쪽 여백. 4차의 "첫 책 왼쪽에서 자르기"를 바꿨다). 모르면(평면 표지) 왼쪽 여백에서 자르고 옅어지지 않는다.
+   * 오른쪽은 화면 끝까지
+   */
+  margin: 0 calc(var(--page-pad) * -1) 0 calc(var(--fbook-edge, var(--page-pad)) - var(--page-pad));
+  padding: var(--band-pad-top) 0 0 calc(var(--fbook-start, 0px) - var(--fbook-edge, 0px));
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to right, transparent, black var(--fbook-fade, 0px));
+  mask-image: linear-gradient(to right, transparent, black var(--fbook-fade, 0px));
+  font-size: var(--band-size);
+  font-weight: 700;
+  line-height: var(--band-leading);
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+  user-select: none;
+  -webkit-user-select: none;
+  animation: fields-appear 420ms linear both;
+}
+
+/*
+ * 띠의 줄: 책 줄을 따라 왼쪽으로 밀린다(--ftitles-x, `Fields`가 `bandFollow.ts`로 프레임마다 적는다. 2026-12-08 5차):
+ * 빨간 선에 있는 책의 제목이 그 선의 가운데에 오고 끄는 만큼 함께 움직인다. 책 줄이 스스로 흐르므로 전환은 걸지 않는다
+ */
+.ftitles__track {
+  display: flex;
+  flex: none;
+  translate: calc(var(--ftitles-x, 0px) * -1) 0;
+}
+
+.ftitles__item {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  margin-right: 0.9em;
+  transition: color 260ms linear;
+}
+
+/*
+ * 가리키는 책의 제목만 먹색이다(2026-12-08 편집자 승인: 서가의 타이틀 띠와 같은 방식). 가리키는 책 = 포인터를 올린 책,
+ * 없으면 빨간 선에 가장 가까운 책(2026-12-08 5차). 나머지는 서가의 띠의 이웃 제목과 같은 연한 회색(장식: 대비 기준 밖). 3D 책일 때만 가린다
+ */
+.ftitles[data-pointing] .ftitles__item:not([data-on]) {
+  color: var(--ink-faint);
+}
+
+/* 누르면 그 책이 빨간 선으로 온다(2026-12-08 7차). 포인터를 올린 회색 제목은 서가의 이웃 제목처럼 조금 진해진다 */
+.ftitles__item[data-go] {
+  cursor: pointer;
+}
+
+.ftitles[data-pointing] .ftitles__item[data-go]:not([data-on]):hover {
+  color: var(--ink-2);
+}
+
+/* 위첨자 번호: 서가의 띠와 같은 자리(제목 글자의 윗선) */
+.ftitles__no {
+  margin: calc(var(--band-size) * 0.13) 0 0 6px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0;
+}
+
+/*
+ * 내용 자리: 제목 띠 아래부터 하단 줄 위까지(서가의 책 줄이 놓이던 자리). 왼쪽 28.6%는 세로 다이얼, 오른쪽 71.4%는 책이 들어올 자리.
  * 경계는 가장 긴 이름("경제·경영")의 오른쪽 끝 뒤다(글자 크기가 폭의 5%일 때 글자 끝은 약 20px + 25.3vw,
  * 경계는 8.6px + 28.6vw: 글자와의 틈은 900px에서 18px, 1200px에서 28px, 1440px에서 36px). 멈춘 책은 경계 안에서만
  * 그려지므로 글자 위로 지나가지 않는다.
@@ -23,65 +105,90 @@
  */
 .fields__content {
   /* 보이지 않는 제목은 줄을 차지하지 않으므로 줄 번호를 적어 둔다 */
-  grid-row: 1;
+  grid-row: 2;
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 286fr) minmax(0, 714fr);
   min-height: 0;
+  /*
+   * 책(과 다이얼)의 세로 가운데를 서가의 책과 같은 높이에 둔다: 서가의 책은 칸 가운데보다 --lift만큼 위에 있다
+   * (`FieldBooks3D`가 서가 칸에서 읽어 --fbook-lift로 넣는다. 2026-12-08: 저자 화면 위에 남는 분류의 책이 서가의 책과 같은 만큼 남는다)
+   */
+  padding-bottom: calc(var(--fbook-lift, 0px) * 2);
 }
 
 /*
- * ── 반원 글자 다이얼 ─────────────────────────────────────────
- * 낱말들은 화면 왼쪽 바깥의 한 점(원의 중심)에서 뻗은 바큇살 위에 놓인다. 길이는 모두 글자 크기(em)로 적어
- * 화면이 달라져도 모양이 같다.
- *   --dial-size  글자 크기: 화면 높이의 9%, 다만 가장 긴 이름("경제·경영")이 다이얼 자리를 넘지 않고 책과의 사이에
- *                숨 쉴 틈이 남게 폭의 5%까지
- *   --dial-r     원의 반지름(중심에서 낱말의 왼쪽 끝까지)
- *   --dial-step  낱말 사이의 간격각. 이웃한 낱말의 세로 간격은 r × sin(step) = 1.25em
- *   --dial-x     가리키는 낱말의 왼쪽 끝(화면 왼쪽에서): 여백 + 포인터 자리 + 틈
- *   --dial-turn  한 칸 도는 시간
+ * 하단 줄: 서가의 하단 바(chrome.css의 .bar)와 같은 틀. 왼쪽 끝에 `서가로 보기`(서가의 하단 바에서 `분류로 보기`가 놓인 바로 그
+ * 자리. 모양은 chrome.css의 .viewtoggle), 가운데에 권수 다이얼(3D 책일 때. 2026-12-08 5차 편집자 요청: 서가와 같은 모양·자리)
+ */
+.fields__foot {
+  grid-row: 3;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  min-width: 0;
+}
+
+.fields__foot > .viewtoggle {
+  grid-column: 1;
+  grid-row: 1;
+  justify-self: start;
+}
+
+/* 권수 다이얼: 서가의 .bar__dial과 같은 값 */
+.fields__dial {
+  --dial-max: calc(100vw - var(--page-pad) * 2 - 260px);
+
+  grid-column: 2;
+  grid-row: 1;
+  height: var(--footer-h);
+}
+
+/*
+ * ── 세로 다이얼(평면) ────────────────────────────────────────
+ * 2026-12-08 편집자 요청(전날의 원통 색인, 그 전의 반원 글자 다이얼을 바꿨다). 학문 이름이 세로로 한 줄씩 놓인 평면의 띠가
+ * 위아래로 미끄러진다. 높이는 옆의 책과 같다(책의 세로 가운데에 맞춰 놓인다). 가리키는 학문이 가운데에 먹색으로 놓이고
+ * 위아래의 낱말은 촘촘한 목록처럼 이어지다 다이얼의 끝으로 갈수록 옅어진다(끝의 투명도 마스크).
+ * 2026-12-08 편집자 요청 둘: (1) "벙벙하게 보이지 않게" — 흐림(blur)을 없앴다(같은 2차에 글자·간격도 줄였으나 3차에 편집자가
+ * "크기가 작아지는 걸 요청하지 않았다"고 해 크기는 되돌렸다). (2) 고리가 아니다: 철학이 맨 위,
+ * 과학이 맨 아래이고 끝에서 멈춘다(낱말의 자리 --slot은 순번 그대로, 띠는 가리키는 순번 --turn만큼 올라간다).
+ *   --dial-h     다이얼의 높이 = 책의 높이(`FieldBooks3D`가 내용 자리에 --fbook-h로 넣는다. 평면 표지일 때는 표지의 높이쯤)
+ *   --dial-size  글자 크기: 높이의 1/5.5, 폭의 4.5%까지(1440×900에서 약 65px. 2026-12-08 5차 편집자 "아주 조금만 줄여"로 72px에서)
+ *   --dial-step  낱말 사이의 간격 = 글자의 1.3배(1440×900에서 약 84px. 같은 5차 "간격을 줄여"로 높이 ÷ 4에서: 4차의 책 크기 맞춤 전 148px, 뒤 약 155px)
+ *   --dial-x     낱말의 왼쪽 끝(화면 왼쪽에서): 여백 + 포인터 자리 + 틈
+ *   --dial-turn  한 칸 미끄러지는 시간
  */
 .fdial {
-  --dial-size: clamp(40px, min(9vh, 5vw), 88px);
-  --dial-r: 8em;
-  --dial-step: 9deg;
+  --dial-h: var(--fbook-h, clamp(180px, 36vh, 320px));
+  --dial-size: min(calc(var(--dial-h) / 5.5), 4.5vw);
+  --dial-step: calc(var(--dial-size) * 1.3);
   --dial-x: calc(var(--page-pad) + 1.35em);
-  --dial-turn: 650ms;
-  /* 위아래 끝에서 낱말이 옅어지며 사라지는 길이(다이얼 높이에 대한 비율) */
-  --dial-fade: 18%;
+  --dial-turn: 520ms;
   position: relative;
-  /* 화면 왼쪽 끝까지 쓴다(원이 화면 밖에서 돌아 들어온다) */
+  align-self: center;
+  height: var(--dial-h);
+  /* 화면 왼쪽 끝까지 쓴다 */
   margin-left: calc(var(--page-pad) * -1);
   min-height: 0;
-  /* 다이얼 자리 밖으로 뻗은 먼 낱말은 잘라 낸다(책 자리를 덮지 않는다) */
+  /* 위아래 끝에서 낱말이 잘린다(책의 윗선·아랫선과 같은 높이) */
   overflow: clip;
-  /* 위(헤더 선)와 아래(화면 끝)에서 낱말이 뚝 잘려 걸려 보이지 않게, 끝으로 갈수록 옅어지다 사라진다.
-     폭 900px 이상의 배치(실측한 높이 500px 이상)에서는 가리키는 낱말과 위아래 한 칸이 그대로 보이고, 두 칸째부터 화면 크기에 따라 옅어진다.
-     900px 미만의 쌓는 배치는 다이얼이 낮아 한 칸째 긴 이름의 끝도 옅어질 수 있다(실측은 docs/TODO.md) */
-  -webkit-mask-image: linear-gradient(
-    to bottom,
-    transparent 0,
-    black var(--dial-fade),
-    black calc(100% - var(--dial-fade)),
-    transparent 100%
-  );
-  mask-image: linear-gradient(
-    to bottom,
-    transparent 0,
-    black var(--dial-fade),
-    black calc(100% - var(--dial-fade)),
-    transparent 100%
-  );
+  /*
+   * 그 끝은 선으로 자른 듯 끊기지 않고 옅어지며 사라진다(2026-12-08 편집자 "선으로 그은 것처럼 사라지는데 자연스럽게").
+   * 투명도 마스크이고 색을 칠하지 않는다(장식 그라데이션 금지의 예외: 서가 캔버스·분류의 책 자리와 같은 종류)
+   */
+  -webkit-mask-image: linear-gradient(to bottom, transparent, black 22%, black 78%, transparent);
+  mask-image: linear-gradient(to bottom, transparent, black 22%, black 78%, transparent);
   font-size: var(--dial-size);
   font-weight: 700;
   letter-spacing: -0.03em;
   line-height: 1.15;
   user-select: none;
+  -webkit-user-select: none;
 }
 
 /*
  * 포인터: 가리키는 낱말의 왼쪽에 고정된, 낱말 쪽을 향한 삼각형(서가의 권수 다이얼의 포인터와 같은 모양. 모서리는 각지게).
- * 오른쪽 끝은 예전 화살표의 끝과 같은 자리다(여백 + 0.95em): 낱말과의 틈 0.4em이 그대로다.
+ * 오른쪽 끝은 여백 + 0.95em: 낱말과의 틈이 0.4em이다.
  */
 .fdial__pointer {
   position: absolute;
@@ -95,35 +202,34 @@
   pointer-events: none;
 }
 
-/* 원: 중심점에 놓인 크기 없는 요소. 가리키는 학문만큼 거꾸로 돌아 그 낱말이 수평이 된다 */
+/* 띠: 다이얼의 세로 가운데에 놓인 크기 없는 요소. 돈 칸 수만큼 올라가 가리키는 낱말이 가운데에 온다 */
 .fdial__wheel {
   position: absolute;
   top: 50%;
-  left: calc(var(--dial-x) - var(--dial-r));
+  left: var(--dial-x);
   width: 0;
   height: 0;
   margin: 0;
   padding: 0;
   list-style: none;
-  transform: rotate(calc(var(--field) * var(--dial-step) * -1));
+  transform: translateY(calc(var(--turn) * var(--dial-step) * -1));
   transition: transform var(--dial-turn) var(--ease-shelf);
 }
 
-/* 낱말 하나: 중심에서 (순번 × 간격각)만큼 돈 바큇살 위, 반지름만큼 나간 자리 */
+/* 낱말 하나: 띠의 그 칸에. 자리(--slot)가 바뀌는 낱말은 늘 보이는 범위 밖에 있으므로 자리는 전환 없이 옮긴다 */
 .fdial__item {
   position: absolute;
   top: 0;
   left: 0;
-  transform-origin: 0 0;
-  transform: rotate(calc(var(--i) * var(--dial-step))) translate(var(--dial-r), -50%);
+  transform: translateY(calc(var(--slot) * var(--dial-step) - 50%));
   white-space: nowrap;
   transition: opacity var(--dial-turn) var(--ease-shelf);
 }
 
 .fdial__word {
   display: block;
-  /* 누르는 영역은 44px 이상(글자 한 줄이 이미 그보다 크다) */
-  min-height: 44px;
+  /* 누르는 영역은 44px(낱말 사이의 간격 --dial-step이 그보다 좁으면 간격만큼: 이웃 낱말과 겹치지 않는다) */
+  min-height: min(44px, var(--dial-step));
   margin: 0;
   padding: 0 0.06em;
   border: 0;
@@ -132,9 +238,7 @@
   letter-spacing: inherit;
   color: var(--ink-faint);
   cursor: pointer;
-  transition:
-    color var(--dial-turn) var(--ease-shelf),
-    filter var(--dial-turn) var(--ease-shelf);
+  transition: color var(--dial-turn) var(--ease-shelf);
 }
 
 /* Tab으로 다니지 않을 때는 브라우저 기본 포커스 테두리도 그리지 않는다(아래 규칙이 Tab일 때의 링을 그린다) */
@@ -145,7 +249,7 @@
 /* 포커스 테두리는 Tab으로 다닐 때만(`app/tabbing.ts`): 누른 뒤의 ←/→·Esc로는 생기지 않는다 */
 :root[data-tabbed] .fdial__word:focus-visible {
   outline: 2px solid var(--ink);
-  outline-offset: 4px;
+  outline-offset: -2px;
 }
 
 /* 가리키는 학문: 먹색으로 또렷하게 */
@@ -154,48 +258,164 @@
   cursor: default;
 }
 
-/* 나머지: 가운데에서 멀수록 연하고 흐리다. 바로 옆 낱말만 조금 진하게 두어 다음에 올 것이 읽힌다 */
+/* 바로 옆 낱말: 조금 진한 회색(다음에 올 것이 읽힌다). 그보다 먼 낱말은 연한 회색이고 끝의 마스크에서 옅어진다 */
 .fdial__item[data-away='1'] .fdial__word {
   color: color-mix(in srgb, var(--ink-2) 38%, var(--ink-faint));
-  filter: blur(1.5px);
 }
 
-.fdial__item[data-away='2'] .fdial__word {
-  filter: blur(3px);
-}
-
-.fdial__item[data-away='3'] {
-  opacity: 0.75;
-}
-
-.fdial__item[data-away='3'] .fdial__word {
-  filter: blur(5px);
-}
-
-.fdial__item[data-away='4'] {
-  opacity: 0.45;
-}
-
-.fdial__item[data-away='4'] .fdial__word {
-  filter: blur(8px);
-}
-
-/* 네 칸보다 먼 낱말은 보이지 않는다(읽기 도구에는 남는다) */
+/* 더 먼 낱말은 다이얼 밖이라 보이지 않는다(읽기 도구에는 남는다) */
 .fdial__item[data-away='5'] {
   opacity: 0;
   pointer-events: none;
 }
 
-.fdial__item[data-away='5'] .fdial__word {
-  filter: blur(8px);
-}
-
-/* 포인터를 올린 낱말은 또렷해진다(누를 수 있다는 표시) */
+/* 포인터를 올린 낱말은 진해진다(누를 수 있다는 표시) */
 @media (hover: hover) {
   .fdial__item:not([data-away='0'], [data-away='5']) .fdial__word:hover {
     color: var(--ink-2);
-    filter: blur(0);
     transition-duration: 200ms;
+  }
+}
+
+/*
+ * ── 보이는 때 ───────────────────────────────────────────────
+ * 이 화면은 서가 화면 위에 늘 겹쳐 있다. 분류로 보기가 아닌 동안(화면 틀의 data-screen이 fields가 아니다)에는 안의 것을
+ * 하나씩 감춘다. 날아가는·돌아오는 책을 그리는 캔버스([data-flight])만은 책 페이지 위에 남는다(아래 "책을 누르면").
+ */
+.screens:not([data-screen='fields']) .fields :is(.fdial, .ftitles, .fields__foot, .fbooks3d__books, .fbooks3d__prev, .fbooks3d__next, .fcovers),
+.screens:not([data-screen='fields']) .fbooks3d__canvas:not([data-flight]) {
+  opacity: 0;
+  /* 제목 띠의 나타나는 움직임이 감춘 것을 덮지 않게 */
+  animation: none;
+}
+
+/*
+ * 분류 보기의 끝(과학)에서 저자 화면으로 내려갔을 때(data-via='fields'. 2026-12-08 편집자 요청): 서가에서 내려갔을 때
+ * 서가의 책이 남듯이 분류의 책이 화면 위에 남는다. 다이얼·제목 띠·버튼은 옅어지며 걷힌다. 돌아오면 다시 나타난다.
+ */
+.screens[data-via='fields'] .fbooks3d__canvas:not([data-flight]),
+.screens[data-via='fields'] .fields .fcovers {
+  opacity: 1;
+}
+
+/*
+ * 평면 표지(WebGL 없음·폭 900px 미만)는 자리와 크기가 3D 책과 달라 그대로 두면 표지 아래의 글과 가로 스크롤바가 남는다
+ * (2026-12-08 검수 지적). 화면이 올라가는 동안 표지를 --fcovers-drop만큼 내려 표지의 아랫선을 서가 책의 아랫선에 맞추고
+ * (`FieldCovers`가 잰다), 글과 스크롤바는 감춘다: 서가에서 내려갈 때처럼 표지의 아래쪽만 헤더 아래에 남는다.
+ */
+.screens[data-via='fields'] .fields .fcovers {
+  translate: 0 var(--fcovers-drop, 0px);
+  overflow-x: hidden;
+  transition: translate var(--dur-screen, 700ms) var(--ease-shelf);
+}
+
+.screens[data-via='fields'] .fields :is(.fcovers__no, .fcovers__title, .fcovers__author) {
+  opacity: 0;
+}
+
+/* 제목 띠는 숨기는 규칙(바로 사라짐)에서 빼고, 감싼 자리가 다이얼과 같은 박자로 옅어진다 */
+.screens[data-via='fields'] .fields .ftitles {
+  opacity: 1;
+}
+
+.screens[data-via='fields'] .fields .fields__band {
+  opacity: 0;
+  transition: opacity 240ms linear;
+}
+
+.screens[data-via='fields'] .fields :is(.fdial, .fields__foot, .fbooks3d__prev, .fbooks3d__next) {
+  transition: opacity 240ms linear;
+}
+
+.screens[data-screen='fields']:is([data-from='authors'], [data-from='about']) .fields :is(.fdial, .fields__band, .fields__foot, .fbooks3d__prev, .fbooks3d__next) {
+  animation: fields-appear 360ms linear 300ms both;
+}
+
+/*
+ * `분류로 보기`를 눌렀을 때(data-shift='leave'. 박자는 app/viewShift.ts): 서가의 줄이 다 빠질 무렵 다이얼이 왼쪽에서 들어서고
+ * 제목 띠와 `서가로 보기`가 나타난다. 책은 그 뒤에 다이얼 쪽 서랍에서 나온다(`FieldBooks3D`의 등장).
+ */
+.screens[data-shift='leave'] .fields :is(.fdial, .fields__foot, .fcovers) {
+  animation: fields-enter var(--shift-in, 360ms) var(--ease-shelf) calc(var(--shift-tuck, 380ms) + var(--shift-out, 880ms) - var(--shift-overlap, 160ms)) both;
+}
+
+/*
+ * 제목 띠는 제 애니메이션(fields-appear)의 때만 늦춘다: 이름을 바꾸면 단계가 끝날 때 처음부터 다시 돌아 한 번 깜박인다.
+ * 단계의 길이(viewShift.ts의 viewShiftMs('leave'))는 이 등장이 끝난 뒤까지다.
+ */
+.screens[data-shift='leave'] .fields .ftitles {
+  animation-duration: var(--shift-in, 360ms);
+  animation-delay: calc(var(--shift-tuck, 380ms) + var(--shift-out, 880ms) - var(--shift-overlap, 160ms));
+}
+
+/*
+ * 그동안 책 자리는 비워 둔다: 전에 분류 보기에서 보던 책이 서가의 줄 위에 미리 보이지 않게. 줄이 다 빠진 뒤(단계가 끝난 뒤)
+ * 책이 서랍에서 새로 나온다.
+ */
+.screens[data-shift='leave'] .fields :is(.fbooks3d__books, .fbooks3d__prev, .fbooks3d__next),
+.screens[data-shift='leave'] .fbooks3d__canvas:not([data-flight]) {
+  opacity: 0;
+}
+
+/*
+ * `서가로 보기`를 눌렀을 때(data-shift='enter'. 2026-12-08 편집자 요청으로 다시 잡았다): 펼쳐진 책이 학문을 바꿀 때처럼
+ * 왼쪽으로 모여 서랍으로 들어가고(장면의 `leave`. 그동안 캔버스는 보이다가 --shift-gather 뒤에 감춘다), 다이얼도 그 시간에
+ * 왼쪽으로 밀려나며 옅어진다. 제목 띠와 `서가로 보기`는 바로 걷힌다. 그 뒤 서가의 줄이 오른쪽에서 들어온다(index.css).
+ */
+.screens[data-shift='enter'] .fields :is(.ftitles, .fields__foot, .fcovers) {
+  animation: fields-vanish var(--shift-fade, 220ms) linear both;
+}
+
+.screens[data-shift='enter'] .fields .fdial {
+  animation: fields-leave var(--shift-gather, 450ms) var(--ease-shelf) both;
+}
+
+.screens[data-shift='enter'] .fbooks3d__canvas:not([data-flight]) {
+  animation: fields-hold var(--shift-gather, 450ms) step-end both;
+}
+
+@keyframes fields-leave {
+  from {
+    opacity: 1;
+    translate: 0 0;
+  }
+
+  to {
+    opacity: 0;
+    translate: -72px 0;
+  }
+}
+
+/* 그 시간 동안 보이다가 끝에 감춘다(step-end) */
+@keyframes fields-hold {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes fields-enter {
+  from {
+    opacity: 0;
+    translate: -20px 0;
+  }
+
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+@keyframes fields-vanish {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
   }
 }
 
@@ -246,8 +466,9 @@
  * 날아가는 동안(`data-flight`) 캔버스는 마스크를 벗고(날아가는 책은 서랍 입구를 넘어 화면 왼쪽으로 간다. 나머지 책은
  * 장면이 책 자리 안에서만 그린다) 화면의 다른 것 위로 올라온다. 그 책의 대표색이 캔버스에서 화면을 덮어 오고,
  * 다이얼은 그 전에 옅어진다.
- * 닿으면(`handoff`) 화면은 전환 없이 서가 자리(책 페이지)로 바뀌어 있다: 캔버스는 한 화면 위로 올라가 책 페이지 위에
- * 겹쳐진 채 옅어진다(--flight-handoff: `fields3d/motion.ts`의 `FIELDS_FLIGHT.handoffMs`, App이 넣는다).
+ * 닿으면(`handoff`) 화면은 전환 없이 책 페이지로 바뀌어 있다: 캔버스는 제자리에서(분류로 보기는 서가와 같은 자리다.
+ * 2026-12-08 전에는 한 화면 위로 올렸다) 책 페이지 위에 겹쳐진 채 옅어진다
+ * (--flight-handoff: `fields3d/motion.ts`의 `FIELDS_FLIGHT.handoffMs`, App이 넣는다).
  */
 .fbooks3d__canvas[data-flight] {
   z-index: 5;
@@ -256,30 +477,24 @@
 }
 
 .fbooks3d__canvas[data-flight='handoff'] {
-  translate: 0 calc(var(--canvas-h, 100%) * -1);
   opacity: 0;
   transition: opacity var(--flight-handoff, 180ms) linear;
 }
 
-.fields[data-flight] .fdial {
+.fields[data-flight] :is(.fdial, .ftitles, .fields__foot) {
   opacity: 0;
   transition: opacity var(--flight-fade, 360ms) linear;
 }
 
 /*
  * ── 책 페이지를 닫으면: 그 책이 날아서 줄의 제자리로 돌아온다(위의 거꾸로) ──────
- * settle  책 페이지의 펼친 책이 덮이기를 기다린다: 캔버스는 한 화면 위(책 페이지 위)에 올라가 있지만 보이지 않는다.
+ * settle  책 페이지의 펼친 책이 덮이기를 기다린다: 캔버스는 책 페이지 위에 겹쳐 있지만 보이지 않는다.
  * depart  그 자리에서 떠오른다(--return-depart): 장면이 그 책을 책 페이지의 책과 같은 자리·자세로 그려 두었고 바탕색이
  *         화면을 덮고 있어, 책 페이지의 책 위에 같은 윤곽이 겹쳐진다(책 페이지의 글은 그 아래에서 사라진다).
  * return  화면은 전환 없이 분류 화면으로 바뀌어 있다: 캔버스는 제자리에서(마스크는 벗은 채) 책이 날아와 놓이고 바탕색이 걷힌다.
  *         다이얼은 바탕색이 다 걷힌 뒤(--return-fade-at)부터 책이 놓일 때까지(--return-fade-ms) 다시 나타난다.
  * 시간은 App이 `fields3d/motion.ts`의 `FIELDS_RETURN`·`FIELDS_FLIGHT`에서 넣는다.
  */
-.fbooks3d__canvas[data-flight='settle'],
-.fbooks3d__canvas[data-flight='depart'] {
-  translate: 0 calc(var(--canvas-h, 100%) * -1);
-}
-
 .fbooks3d__canvas[data-flight='settle'] {
   opacity: 0;
 }
@@ -288,7 +503,7 @@
   animation: fields-appear var(--return-depart, 180ms) linear both;
 }
 
-.fields[data-flight='return'] .fdial {
+.fields[data-flight='return'] :is(.fdial, .ftitles, .fields__foot) {
   transition: none;
   animation: fields-appear var(--return-fade-ms, 477ms) linear var(--return-fade-at, 363ms) both;
 }
@@ -326,7 +541,7 @@
   touch-action: pinch-zoom;
 }
 
-/* 책 위에서는 누를 수 있다는 표시, 끌 수 있는 줄(네 권 이상)에서는 잡는 손 */
+/* 책 위에서는 누를 수 있다는 표시, 끌 수 있는 줄(두 권 이상. 2026-12-08 5차)에서는 잡는 손 */
 .fbooks3d[data-over='book'] {
   cursor: pointer;
 }
@@ -547,7 +762,8 @@
   }
 
   .fdial {
-    --dial-size: clamp(32px, 9vw, 56px);
+    --dial-h: clamp(150px, 30vh, 260px);
+    --dial-size: min(calc(var(--dial-h) / 5), 9vw);
     margin-right: calc(var(--page-pad) * -1);
   }
 

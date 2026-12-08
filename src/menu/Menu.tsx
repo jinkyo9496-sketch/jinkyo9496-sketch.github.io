@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
-import { books as allBooks, type Book } from '../data/books'
+import { books as allBooks, volumeNo, type Book } from '../data/books'
 import { fields } from '../data/fields'
 import './menu.css'
 
@@ -259,7 +259,7 @@ export function Menu({ open, here, onClose, onFields, onField, onShelf, onBook, 
                 <span className="menu__name">{books[i].title}</span>
                 {/* 번호는 도서명 바로 뒤의 위첨자, 숫자만(2026-11-25 편집자 요청: 앞이 아니라 뒤에, `No.` 없이) */}
                 <sup className="menu__no" aria-hidden="true">
-                  {books[i].no}
+                  {volumeNo(books[i].no)}
                 </sup>
                 <span className="menu__sub" aria-hidden="true">
                   {books[i].author}

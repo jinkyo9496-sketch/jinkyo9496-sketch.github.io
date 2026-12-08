@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -5,6 +6,7 @@ import App from '../src/App'
 import { BOOK_CLOSE_MS, BOOK_OPEN_MS, BOOK_TURN_MS } from '../src/app/screen'
 import { bookColors } from '../src/data/bookColors'
 import { books } from '../src/data/books'
+import { shelfTintFor } from '../src/data/shelfTint'
 import { BookPage } from '../src/page/BookPage'
 import { CONTEXT_RESTORE_WAIT_MS } from '../src/shelf3d/Shelf3D'
 import type { SceneFactory, ShelfSceneHandle } from '../src/shelf3d/sceneTypes'
@@ -65,10 +67,28 @@ describe('BookPage: the right-hand content', () => {
     expect(heading).toHaveAttribute('tabindex', '-1')
   })
 
-  it('shows the series number, title, subtitle, author with affiliation, and summary as real text', () => {
+  it('writes the volume as a superscript after the title, two digits, with no 서가명강 NN line above it (2026-12-08)', () => {
+    setup(4)
+    const region = pageOf(5)
+    // 2026-12-08 편집자: "서가명강 nn 삭제하고, 책 제목 윗첨자로 숫자 표기"
+    expect(region.textContent).not.toContain('서가명강 05')
+    expect(region.querySelector('.bookpage__series')).toBeNull()
+    const heading = within(region).getByRole('heading', { level: 1 })
+    const no = heading.querySelector('sup.bookpage__no')!
+    expect(no.textContent).toBe('05')
+    expect(heading.lastElementChild).toBe(no)
+    // 장식이다: 제목의 이름은 도서명 그대로다(권수는 "N권 제목" 알림과 다이얼이 전한다)
+    expect(no).toHaveAttribute('aria-hidden', 'true')
+    expect(heading).toHaveAccessibleName(books[4].title)
+    const css = readFileSync('src/page/bookPage.css', 'utf8')
+    expect(css).not.toContain('.bookpage__series')
+    expect(css).toContain('.bookpage__no {')
+  })
+
+  it('shows the title with its volume number, subtitle, author with affiliation, and summary as real text', () => {
     setup()
     const region = pageOf(11)
-    expect(within(region).getByText('서가명강 11')).toBeInTheDocument()
+    expect(region.querySelector('.bookpage__title .bookpage__no')!.textContent).toBe('11')
     expect(within(region).getByText('열한 번째 부제')).toBeInTheDocument()
     expect(within(region).getByText(`${books[10].author} 지음`)).toBeInTheDocument()
     // 출간일 대신 저자의 소속('서울대학교'는 뺀다)
@@ -379,7 +399,9 @@ describe('App with the WebGL shelf: the book page replaces the dialog', () => {
     expect(pageRegion()).toBeNull()
     expect(lastPage().open).toBe(false)
     expect(app()).not.toHaveAttribute('data-view')
-    expect(app().style.getPropertyValue('--page-bg')).toBe('')
+    // 책 페이지의 색이 걷히고 서가의 옅은 바탕색(그 책의 대표색 50%)이 남는다(2026-12-04 서가의 바탕색을 켰다)
+    expect(app().style.getPropertyValue('--page-bg')).toBe(shelfTintFor(12))
+    expect(app()).toHaveAttribute('data-tint')
     expect(centreButton()).toHaveAccessibleName(`12권 ${books[11].title}`)
     expect(centreButton()).toHaveFocus()
     expect(document.querySelector('.stage__shelf')).not.toHaveAttribute('inert')

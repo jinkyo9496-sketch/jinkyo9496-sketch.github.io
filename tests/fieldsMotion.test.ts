@@ -9,6 +9,7 @@ import {
   FIELDS_RETURN,
   FIELDS_TIMING,
   directionMoving,
+  dismissItem,
   edgeFadeWidth,
   emptyDirection,
   exitBookPose,
@@ -488,6 +489,18 @@ describe('고정된 정면 카메라와 한 화면 세 권 반 (fieldsView)', ()
     }
   })
 
+  it('서가의 책 높이를 받으면(2026-12-08) 책이 그 높이로 보인다: 한 화면의 권수는 책 자리의 폭이 정한다. 책 자리보다 큰 높이는 자리에 맞춘다', () => {
+    const same = fieldsView({ width: 1028, height: 700, book: 560 })
+    expect(same.pxPerUnit).toBeCloseTo(560, 6)
+    expect(same.visibleWidth).toBeCloseTo(1028 / 560, 9)
+    const tight = fieldsView({ width: 1028, height: 400, book: 560 })
+    expect(tight.pxPerUnit).toBeLessThanOrEqual(400)
+    expect(tight.pxPerUnit).toBeGreaterThan(360)
+    // 높이를 모르면(0·NaN) 전과 같다
+    expect(fieldsView({ width: 1028, height: 700, book: 0 }).visibleWidth).toBeCloseTo(view.visibleWidth, 9)
+    expect(fieldsView({ width: 1028, height: 700, book: NaN }).visibleWidth).toBeCloseTo(view.visibleWidth, 9)
+  })
+
   it('아주 넓은 화면에서는 책이 위아래로 잘리지 않게 세로 여유를 지킨다. 흔한 창에서는 세 권 반 그대로다', () => {
     const wide = fieldsView({ width: 1900, height: 500 })
     expect(wide.visibleWidth / wide.camera.aspect).toBeGreaterThanOrEqual(L.minViewHeight - 1e-9)
@@ -558,13 +571,13 @@ describe('포인터를 올린 책 (FIELDS_HOVER · stepHover · hoverYaw)', () =
 })
 
 describe('가로 스크롤과 좌표로 책 고르기', () => {
-  it('세 권 이하는 스크롤 범위가 0, 네 권 이상은 마지막 책 오른쪽 여백까지', () => {
-    expect(scrollRange(psychology, view)).toBe(0)
-    expect(scrollRange(art, view)).toBe(0)
-    expect(scrollRange(philosophy, view)).toBeGreaterThan(0)
-    const plan = rowPlan(longest)
-    const end = plan.facing[longest.length - 1] + longest[longest.length - 1].width / 2 + L.margin
-    expect(scrollRange(longest, view)).toBeCloseTo(end - view.visibleWidth, 9)
+  it('스크롤 범위: 오른쪽에 책이 더 없어도 마지막 책의 가운데가 빨간 선(focus)에 올 때까지, 그 이상은 없다 (2026-12-08 5차)', () => {
+    for (const sizes of [psychology, art, philosophy, longest]) {
+      const plan = rowPlan(sizes)
+      expect(scrollRange(sizes, view)).toBeCloseTo(Math.max(0, plan.facing[sizes.length - 1] - L.focus), 9)
+    }
+    expect(scrollRange([longest[0]], view)).toBe(0)
+    expect(L.focus).toBeGreaterThan(L.margin + L.coverWidth / 2)
   })
 
   it('화면 좌표 → 표지 면의 점은 투영의 거꾸로다', () => {
@@ -1108,5 +1121,25 @@ describe('책 페이지를 닫으면 날아서 제자리로 돌아온다 (FIELDS
     rotateByQuat(turned.quaternion, [0, 0, 1]).forEach((n, i) => expect(n).toBeCloseTo(expected[i], 9))
     // 돌아 있지 않으면 그대로다
     expect(flightTarget(view, offset, page, book.width, { yaw: 0, pitch: 0 }).quaternion).toEqual(target.quaternion)
+  })
+})
+
+describe('서가로 보기로 돌아갈 때: 보이던 책이 서랍으로 들어가고 아무것도 나오지 않는다 (dismissItem)', () => {
+  type Item = { key: string }
+  const A: Item = { key: '철학' }
+  const B: Item = { key: '심리' }
+
+  it('보이던 책은 보이던 자리에서 서랍으로 들어가기 시작하고, 기다리던 학문은 버린다', () => {
+    const shown = { current: { item: A, at: 2000 }, leaving: null, pending: null }
+    expect(dismissItem(shown)).toEqual({ current: null, leaving: { item: A, at: 2000, out: 0 }, pending: null })
+    const changing = requestItem(shown, B)
+    expect(dismissItem(changing)).toEqual({ current: null, leaving: { item: A, at: 2000, out: 0 }, pending: null })
+  })
+
+  it('다 들어가면 움직일 것이 남지 않는다', () => {
+    let d = dismissItem<Item>({ current: { item: A, at: 2000 }, leaving: null, pending: null })
+    d = tickDirection(d, T.exitMs)
+    expect(d).toEqual(emptyDirection())
+    expect(directionMoving(d, () => 0)).toBe(false)
   })
 })

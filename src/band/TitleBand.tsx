@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
-import type { Book } from '../data/books'
+import { volumeNo, type Book } from '../data/books'
 import { computeBandOffset, type BandItem } from './bandOffset'
 import './titleBand.css'
 
@@ -76,7 +76,7 @@ export function TitleBand({ books, currentIndex, onNavigate }: TitleBandProps) {
               onClick={isCurrent ? undefined : () => onNavigate(i)}
             >
               <span className="band__title">{book.title}</span>
-              <sup className="band__no">No.{book.no}</sup>
+              <sup className="band__no">{volumeNo(book.no)}</sup>
             </span>
           )
         })}

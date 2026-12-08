@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from '../src/App'
 import { FIELD_STEP_MS } from '../src/app/screen'
+import { viewShiftMs } from '../src/app/viewShift'
 import { books } from '../src/data/books'
 import { fields } from '../src/data/fields'
 import { Fields } from '../src/fields/Fields'
@@ -70,16 +71,43 @@ describe('글자 다이얼 (Fields 컴포넌트)', () => {
     expect(onFieldChange).toHaveBeenCalledWith(5)
   })
 
-  it('다이얼은 가리키는 학문만큼 돌고, 낱말마다 가운데에서 떨어진 칸 수를 안다', () => {
+  it('다이얼은 세로 평면이다(2026-12-08): 띠가 가리키는 순번만큼 올라가고, 낱말은 순번 그대로의 칸에 놓인다. 고리가 아니다(철학의 위는 비어 있다)', () => {
     const { show } = setup(0)
     const wheelEl = dial().querySelector<HTMLElement>('.fdial__wheel')!
-    expect(wheelEl.style.getPropertyValue('--field')).toBe('0')
+    expect(wheelEl.style.getPropertyValue('--turn')).toBe('0')
     const items = () => Array.from(dial().querySelectorAll<HTMLElement>('.fdial__item'))
-    expect(items().map((el) => el.style.getPropertyValue('--i'))).toEqual(fields.map((_, i) => String(i)))
+    expect(items().map((el) => el.style.getPropertyValue('--slot'))).toEqual(['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10'])
+    // 위아래로 네 칸까지 보인다. 그보다 먼 낱말은 다이얼 밖이다('5'). 철학에서 과학은 열 칸이다(이어 세지 않는다)
     expect(items().map((el) => el.dataset.away)).toEqual(['0', '1', '2', '3', '4', '5', '5', '5', '5', '5', '5'])
     show(6)
-    expect(wheelEl.style.getPropertyValue('--field')).toBe('6')
+    expect(wheelEl.style.getPropertyValue('--turn')).toBe('6')
     expect(items().map((el) => el.dataset.away)).toEqual(['5', '5', '4', '3', '2', '1', '0', '1', '2', '3', '4'])
+    show(10)
+    expect(wheelEl.style.getPropertyValue('--turn')).toBe('10')
+    expect(items().map((el) => el.dataset.away)).toEqual(['5', '5', '5', '5', '5', '5', '4', '3', '2', '1', '0'])
+  })
+
+  it('띠는 되감는다: 과학에서 철학을 고르면 열 칸을 거슬러 간다(고리로 넘어가지 않는다)', () => {
+    const { show } = setup(0)
+    const turn = () => dial().querySelector<HTMLElement>('.fdial__wheel')!.style.getPropertyValue('--turn')
+    show(1)
+    expect(turn()).toBe('1')
+    show(10)
+    expect(turn()).toBe('10')
+    show(0)
+    expect(turn()).toBe('0')
+  })
+
+  it('다이얼의 모양은 CSS가 그린다: 띠가 위아래로 미끄러지고 낱말은 제 칸에 놓인다. 원통(3D)이 아니다', () => {
+    const css = fieldsCss()
+    const wheelRule = css.match(/\.fdial__wheel\s*\{([^}]*)\}/)?.[1] ?? ''
+    expect(wheelRule).toMatch(/transform:\s*translateY\(calc\(var\(--turn\) \* var\(--dial-step\) \* -1\)\)/)
+    expect(wheelRule).toMatch(/transition:\s*transform var\(--dial-turn\)/)
+    const itemRule = css.match(/\.fdial__item\s*\{([^}]*)\}/)?.[1] ?? ''
+    expect(itemRule).toMatch(/transform:\s*translateY\(calc\(var\(--slot\) \* var\(--dial-step\) - 50%\)\)/)
+    // 자리를 옮기는 낱말이 화면을 가로질러 지나가지 않게 자리는 전환 없이 옮긴다
+    expect(itemRule).not.toMatch(/transition:[^;]*transform/)
+    expect(css).not.toMatch(/rotateX|translateZ|preserve-3d|backface-visibility/)
   })
 
   it('포인터는 장식이다(읽히지 않는다). 화살표 그림이 아니라 CSS로 그린 삼각형이다', () => {
@@ -110,7 +138,7 @@ describe('글자 다이얼 (Fields 컴포넌트)', () => {
     expect(img).toHaveAttribute('src', five.images.front)
     expect(img).toHaveAttribute('alt', '')
     expect(img).toHaveAttribute('draggable', 'false')
-    expect(rows[0].querySelector('.fcovers__no')).toHaveTextContent(String(five.no))
+    expect(rows[0].querySelector('.fcovers__no')).toHaveTextContent(String(five.no).padStart(2, '0'))
     expect(rows[0].querySelector('.fcovers__title')).toHaveTextContent(five.title)
     expect(rows[0].querySelector('.fcovers__author')).toHaveTextContent(five.author)
     show(1)
@@ -146,49 +174,86 @@ describe('글자 다이얼 (Fields 컴포넌트)', () => {
     expect(status()).toBeEmptyDOMElement()
   })
 
-  it('다이얼은 헤더 아래부터 화면 맨 아래까지 쓴다: 버튼이 있던 아래 줄(빈 상자)이 없다', () => {
+  it('서가 화면과 같은 틀이다(2026-12-08): 제목 띠 / 다이얼과 책 / 하단 줄. 바탕은 칠하지 않는다(서가 위에 겹쳐 놓인다)', () => {
     const rule = fieldsCss().match(/\.fields\s*\{([^}]*)\}/)?.[1] ?? ''
-    expect(rule).toMatch(/grid-template-rows:\s*minmax\(0, 1fr\);/)
-    expect(rule).not.toMatch(/--footer-h/)
+    expect(rule).toMatch(/grid-template-rows:\s*auto minmax\(0, 1fr\) var\(--footer-h\);/)
+    expect(rule).not.toMatch(/background/)
+    // 전날의 아래 빈 자리는 없앴다
+    expect(fieldsCss()).not.toMatch(/--fields-foot/)
   })
 
-  it('다이얼의 위아래 끝은 뚝 잘리지 않고 옅어지며 사라진다(헤더 선과 화면 끝에 낱말이 걸려 보이지 않게)', () => {
+  it('다이얼의 높이는 책의 높이다: 글자 = 높이 ÷ 5.5(폭의 4.5%까지), 한 칸 = 글자 × 1.3, 끝은 투명도 마스크로 옅어진다. 흐림(blur)은 없다(2026-12-08 5차: 글자를 조금 줄이고 간격을 좁혔다)', () => {
     const rule = fieldsCss().match(/\.fdial\s*\{([^}]*)\}/)?.[1] ?? ''
-    const fade =
-      /mask-image:\s*linear-gradient\(\s*to bottom,\s*transparent 0,\s*black var\(--dial-fade\),\s*black calc\(100% - var\(--dial-fade\)\),\s*transparent 100%\s*\)/
-    expect(rule).toMatch(fade)
-    expect(rule).toMatch(new RegExp('-webkit-' + fade.source))
-    expect(rule).toMatch(/--dial-fade:\s*18%/)
+    expect(rule).toMatch(/mask-image:\s*linear-gradient\(to bottom, transparent, black 22%, black 78%, transparent\)/)
+    expect(rule).not.toMatch(/--dial-fade|#[0-9a-f]{3,8}/i)
+    expect(rule).toMatch(/--dial-h:\s*var\(--fbook-h, clamp\(180px, 36vh, 320px\)\)/)
+    expect(rule).toMatch(/height:\s*var\(--dial-h\)/)
+    expect(rule).toMatch(/--dial-size:\s*min\(calc\(var\(--dial-h\) \/ 5\.5\), 4\.5vw\)/)
+    expect(rule).toMatch(/--dial-step:\s*calc\(var\(--dial-size\) \* 1\.3\)/)
+    expect(rule).toMatch(/overflow:\s*clip/)
+    expect(rule).toMatch(/align-self:\s*center/)
+    const dialRules = fieldsCss().match(/\.fdial[^{]*\{[^}]*\}/g)?.join('\n') ?? ''
+    expect(dialRules).not.toMatch(/blur\(/)
   })
 
-  it('제목은 화면에 보이지 않고 읽기 도구에만 남는다. [ 서가로 ] 버튼과 하단 줄은 없다', () => {
-    setup()
+  it('제목 띠는 책이 사라지는 선(--fbook-edge)에서 책과 같은 폭(--fbook-fade)으로 옅어지며 사라지고, 첫 제목은 첫 책이 놓이는 자리(--fbook-start)에서 시작한다. 모르면(평면 표지) 왼쪽 여백 (2026-12-08 6차)', () => {
+    const rule = fieldsCss().match(/\n\.ftitles \{([^}]*)\}/)?.[1] ?? ''
+    expect(rule).toMatch(/margin:\s*0 calc\(var\(--page-pad\) \* -1\) 0 calc\(var\(--fbook-edge, var\(--page-pad\)\) - var\(--page-pad\)\)/)
+    expect(rule).toMatch(/padding:\s*var\(--band-pad-top\) 0 0 calc\(var\(--fbook-start, 0px\) - var\(--fbook-edge, 0px\)\);/)
+    expect(rule).toMatch(/overflow:\s*hidden/)
+    expect(rule).toMatch(/mask-image:\s*linear-gradient\(to right, transparent, black var\(--fbook-fade, 0px\)\)/)
+  })
+
+  it('제목 띠: 가리키는 학문의 책 이름이 놓인 순서대로, 위첨자의 두 자리 권 번호와 함께 놓인다. 장식이다', () => {
+    const { show } = setup(0)
+    const band = () => document.querySelector<HTMLElement>('.ftitles')!
+    expect(band()).toHaveAttribute('aria-hidden', 'true')
+    const titles = () => [...band().querySelectorAll('.ftitles__item')].map((el) => el.textContent)
+    expect(titles()).toEqual(fields[0].nos.map((no) => `${books[no - 1].title}${String(no).padStart(2, '0')}`))
+    expect(band().querySelector('sup.ftitles__no')).toHaveTextContent('05')
+    show(1)
+    expect(titles()).toEqual(fields[1].nos.map((no) => `${books[no - 1].title}${String(no).padStart(2, '0')}`))
+    // 서가의 타이틀 띠와 같은 글자
+    const rule = fieldsCss().match(/\.ftitles\s*\{([^}]*)\}/)?.[1] ?? ''
+    expect(rule).toMatch(/font-size:\s*var\(--band-size\)/)
+    expect(rule).toMatch(/font-weight:\s*700/)
+    expect(rule).toMatch(/padding:\s*var\(--band-pad-top\)/)
+  })
+
+  it('제목은 화면에 보이지 않고 읽기 도구에만 남는다. 하단 줄 왼쪽에 대괄호 없는 `서가로 보기`가 있다(2026-12-08)', async () => {
+    const onOpenShelf = vi.fn()
+    render(<Fields currentField={0} onFieldChange={() => {}} onOpenShelf={onOpenShelf} />)
     expect(screen.getByRole('region', { name: '학제별 분류' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/^학제별 분류$/)
     expect(screen.getByRole('heading', { level: 1 })).toHaveClass('sr-only')
     expect(fieldsCss()).not.toMatch(/fields__title/)
     expect(screen.queryByRole('button', { name: '서가로' })).toBeNull()
-    expect(document.querySelector('.fields__bar, .fields__back')).toBeNull()
-    expect(fieldsCss()).not.toMatch(/fields__bar|fields__back/)
+    const back = screen.getByRole('button', { name: '서가로 보기' })
+    expect(back).toHaveClass('viewtoggle')
+    expect(back.textContent).toBe('서가로 보기')
+    expect(document.querySelector('.fields__foot')).toContainElement(back)
+    await userEvent.click(back)
+    expect(onOpenShelf).toHaveBeenCalledTimes(1)
   })
 })
 
 describe('학제별 분류 화면의 입력 (App)', () => {
-  it('처음은 철학이고, ↓·PageDown은 다음 학문, ↑·PageUp은 이전 학문이다(화면은 그대로)', () => {
+  it('처음은 철학이고, ↓는 다음 학문, ↑는 이전 학문이다(화면은 그대로)', () => {
     render(<App initial={{ screen: 'fields', index: 0 }} />)
     expect(currentField()).toBe('철학')
     fireEvent.keyDown(window, { key: 'ArrowDown' })
     expect(currentField()).toBe('심리')
-    fireEvent.keyDown(window, { key: 'PageDown' })
+    fireEvent.keyDown(window, { key: 'ArrowDown' })
     expect(currentField()).toBe('예술')
     fireEvent.keyDown(window, { key: 'ArrowUp' })
-    fireEvent.keyDown(window, { key: 'PageUp' })
+    fireEvent.keyDown(window, { key: 'ArrowUp' })
     expect(currentField()).toBe('철학')
     expect(onScreen()).toBe('fields')
     expect(bookList()).toHaveAccessibleName('철학의 책')
   })
 
-  it('Home/End는 첫·마지막 학문, 과학에서 아래는 문장 카드로 간다(2026-11-27)', () => {
+  it('Home/End는 첫·마지막 학문. 과학에서 ↓·PageDown은 저자 화면이고, 거기서 ↑는 분류 보기(과학)로 돌아온다(2026-12-08 2차)', () => {
+    useClock()
     render(<App initial={{ screen: 'fields', index: 0 }} />)
     fireEvent.keyDown(window, { key: 'End' })
     expect(currentField()).toBe('과학')
@@ -196,30 +261,57 @@ describe('학제별 분류 화면의 입력 (App)', () => {
     fireEvent.keyDown(window, { key: 'Home' })
     expect(currentField()).toBe('철학')
     fireEvent.keyDown(window, { key: 'End' })
+    vi.setSystemTime(T0 + 2000)
     fireEvent.keyDown(window, { key: 'ArrowDown' })
-    expect(onScreen()).toBe('quotes')
-    // 다이얼은 그대로 과학을 가리킨다(분류 화면은 지금 조작·읽기에서 빠져 있다)
-    expect(document.querySelector('.fdial [aria-current="true"]')).toHaveTextContent('과학')
+    expect(onScreen()).toBe('authors')
+    // 위에 남는 책이 분류의 책이라는 표시
+    expect(document.querySelector('.screens')).toHaveAttribute('data-via', 'fields')
+    vi.setSystemTime(T0 + 4000)
+    fireEvent.keyDown(window, { key: 'ArrowUp' })
+    expect(onScreen()).toBe('fields')
+    expect(currentField()).toBe('과학')
+    expect(document.querySelector('.screens')).not.toHaveAttribute('data-via')
+    vi.setSystemTime(T0 + 6000)
+    fireEvent.keyDown(window, { key: 'PageDown' })
+    expect(onScreen()).toBe('authors')
   })
 
-  it('철학에서 위는 서가로 가고, 돌아오면 보던 학문 그대로다', () => {
+  it('철학에서 ↑·PageUp은 아무 일도 하지 않는다(다이얼은 끝에서 멈춘다)', () => {
     render(<App initial={{ screen: 'fields', index: 3, field: 2 }} />)
     expect(currentField()).toBe('예술')
     fireEvent.keyDown(window, { key: 'ArrowUp' })
     fireEvent.keyDown(window, { key: 'ArrowUp' })
     expect(onScreen()).toBe('fields')
     expect(currentField()).toBe('철학')
-    fireEvent.keyDown(window, { key: 'ArrowUp' })
-    expect(onScreen()).toBe('shelf')
+    fireEvent.keyDown(window, { key: 'PageUp' })
+    expect(onScreen()).toBe('fields')
+    expect(currentField()).toBe('철학')
   })
 
-  it('서가에 다녀와도 보던 학문 그대로다', async () => {
+  it('`서가로 보기`로 서가에 다녀와도 보던 학문 그대로다. 보기가 바뀌는 동안에는 다시 바꾸지 않는다', () => {
+    useClock()
     render(<App initial={{ screen: 'fields', index: 3, field: 6 }} />)
-    wheelOutside(-200)
+    fireEvent.click(screen.getByRole('button', { name: '서가로 보기' }))
     expect(onScreen()).toBe('shelf')
-    fireEvent.keyDown(window, { key: 'ArrowDown' })
+    expect(document.querySelector('.shelf [aria-current="true"]')).toHaveAccessibleName(/^4권/)
+    // 서가의 책이 올라오는 동안의 누름은 받지 않는다.
+    // 4권이면 `분류로 보기`는 서가 왼쪽의 큰 글자다(2026-12-08. jsdom은 글자 폭을 0으로 재 왼쪽에 들어간다). 보기가 바뀌는
+    // 동안에는 감춰져(inert) 읽기 도구에서 빠지므로 요소를 직접 누른다
+    const toFields = () => fireEvent.click(document.querySelector('.stage__side-toggle') as HTMLElement)
+    toFields()
+    expect(onScreen()).toBe('shelf')
+    vi.setSystemTime(T0 + viewShiftMs('enter') + 50)
+    toFields()
     expect(onScreen()).toBe('fields')
     expect(currentField()).toBe('정치')
+  })
+
+  it('Esc는 서가로 보기로 돌아간다(보던 책 그대로)', () => {
+    useClock()
+    render(<App initial={{ screen: 'fields', index: 3, field: 6 }} />)
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(onScreen()).toBe('shelf')
+    expect(document.querySelector('.shelf [aria-current="true"]')).toHaveAccessibleName(/^4권/)
   })
 
   it('학문 이름을 누르면 그 학문을 가리킨다', async () => {
@@ -230,22 +322,21 @@ describe('학제별 분류 화면의 입력 (App)', () => {
     expect(bookList()).toHaveAccessibleName('문학의 책')
   })
 
-  it('다이얼 밖에서 굴린 휠은 다이얼을 돌리지 않는다: 위는 서가로, 아래는 문장 카드로(어느 학문이든. 2026-11-27)', () => {
+  it('다이얼 밖(책 위)에서 굴린 휠은 화면을 옮긴다(2026-12-08 5차): 아래 = 저자 화면, 위 = 신간 소개. 학문은 그대로', () => {
     useClock()
     render(<App initial={{ screen: 'fields', index: 0 }} />)
     wheel(200)
     expect(currentField()).toBe('심리')
     vi.setSystemTime(T0 + 1000)
     wheelOutside(200)
-    expect(onScreen()).toBe('quotes')
-    // 문장 카드에서 위로 굴리면 분류 화면으로, 다이얼 밖에서 한 번 더 위로 굴리면 서가로
-    vi.setSystemTime(T0 + 2000)
-    fireEvent.wheel(document.querySelector('.quotes')!, { deltaY: -200 })
+    expect(onScreen()).toBe('authors')
+    vi.setSystemTime(T0 + 3000)
+    fireEvent.wheel(document.querySelector('.app')!, { deltaY: -200 })
     expect(onScreen()).toBe('fields')
     expect(currentField()).toBe('심리')
-    vi.setSystemTime(T0 + 3000)
+    vi.setSystemTime(T0 + 5000)
     wheelOutside(-200)
-    expect(onScreen()).toBe('shelf')
+    expect(onScreen()).toBe('shelf') // 서가로 돌아온 뒤 신간 소개로 간다(8차: tests/Screens.test.tsx)
   })
 
   it('다이얼 위의 휠은 낱말이 없는 빈 자리에서도 다이얼을 돌린다', () => {
@@ -274,38 +365,34 @@ describe('학제별 분류 화면의 입력 (App)', () => {
     expect(currentField()).toBe('심리')
   })
 
-  it('휠: 철학에서 위는 서가로, 과학에서 아래는 문장 카드로(2026-11-27)', () => {
+  it('다이얼 위의 휠도 끝에서 멈춘다: 철학에서 위는 그대로, 과학에서 아래는 저자 화면(2026-12-08 2차)', () => {
     useClock()
-    render(<App initial={{ screen: 'fields', index: 0, field: 10 }} />)
-    wheel(200)
-    expect(onScreen()).toBe('quotes')
-    // 문장 카드에서 위로 굴리면 분류 화면으로 돌아온다(학문은 그대로)
-    vi.setSystemTime(T0 + 2000)
-    fireEvent.wheel(document.querySelector('.quotes')!, { deltaY: -200 })
-    expect(onScreen()).toBe('fields')
-    expect(currentField()).toBe('과학')
-    fireEvent.keyDown(window, { key: 'Home' })
-    vi.setSystemTime(T0 + 4000)
+    render(<App initial={{ screen: 'fields', index: 0 }} />)
     wheel(-200)
-    expect(onScreen()).toBe('shelf')
+    expect(onScreen()).toBe('fields')
+    expect(currentField()).toBe('철학')
+    fireEvent.keyDown(window, { key: 'End' })
+    vi.setSystemTime(T0 + 2000)
+    wheel(200)
+    expect(onScreen()).toBe('authors')
   })
 
-  it('서가에서 막 내려온 순간의 휠은 다이얼을 돌리지 않는다(전환 잠금)', () => {
+  it('`분류로 보기`를 누른 직후, 보기가 바뀌는 동안의 휠은 다이얼을 돌리지 않는다(전환 잠금)', () => {
     useClock()
     render(<App initial={{ screen: 'shelf', index: 0 }} />)
-    wheel(200)
+    fireEvent.click(screen.getByRole('button', { name: '분류로 보기' }))
     expect(onScreen()).toBe('fields')
     vi.setSystemTime(T0 + 500)
     wheel(200)
-    vi.setSystemTime(T0 + 850)
+    vi.setSystemTime(T0 + viewShiftMs('leave') - 20)
     wheel(200)
     expect(currentField()).toBe('철학')
-    vi.setSystemTime(T0 + 900)
+    vi.setSystemTime(T0 + viewShiftMs('leave') + 400)
     wheel(200)
     expect(currentField()).toBe('심리')
   })
 
-  it('누르고 있는 키(자동 반복)는 최소 간격마다 한 칸씩 돌고, 철학에서 서가로 넘어가지 않는다', () => {
+  it('누르고 있는 키(자동 반복)는 최소 간격마다 한 칸씩 돌고, 철학에서 멈춘다(화면은 그대로)', () => {
     useClock()
     render(<App initial={{ screen: 'fields', index: 0 }} />)
     fireEvent.keyDown(window, { key: 'ArrowDown' })
@@ -316,8 +403,8 @@ describe('학제별 분류 화면의 입력 (App)', () => {
     vi.setSystemTime(T0 + FIELD_STEP_MS + 10)
     fireEvent.keyDown(window, { key: 'ArrowDown', repeat: true })
     expect(currentField()).toBe('예술')
-    // 위로 누르고 있어도 철학에서 멈춘다
-    for (let i = 1; i <= 6; i++) {
+    // 위로 누르고 있어도 철학에서 멈춘다(예술에서 두 칸. 과학으로 넘어가지 않는다)
+    for (let i = 1; i <= 4; i++) {
       vi.setSystemTime(T0 + 5000 + i * (FIELD_STEP_MS + 10))
       fireEvent.keyDown(window, { key: 'ArrowUp', repeat: true })
     }
@@ -325,9 +412,9 @@ describe('학제별 분류 화면의 입력 (App)', () => {
     expect(onScreen()).toBe('fields')
   })
 
-  it('세로 쓸기도 같은 규칙이다: 위로 쓸면 다음 학문, 철학에서 아래로 쓸면 서가', () => {
+  it('세로 쓸기는 어디서 시작하든 다이얼을 돌린다(철학에서 위로는 멈춘다. 2026-12-08 2차)', () => {
     render(<App initial={{ screen: 'fields', index: 0 }} />)
-    const area = document.querySelector('.fields')!
+    let area: Element = document.querySelector('.fdial')!
     const swipe = (from: number, to: number) => {
       fireEvent.pointerDown(area, { clientX: 300, clientY: from, button: 0, pointerId: 1 })
       fireEvent.pointerMove(area, { clientX: 305, clientY: to, pointerId: 1 })
@@ -337,9 +424,14 @@ describe('학제별 분류 화면의 입력 (App)', () => {
     expect(currentField()).toBe('심리')
     swipe(300, 400)
     expect(currentField()).toBe('철학')
-    expect(onScreen()).toBe('fields')
     swipe(300, 400)
-    expect(onScreen()).toBe('shelf')
+    expect(currentField()).toBe('철학')
+    expect(onScreen()).toBe('fields')
+    // 다이얼 밖(책 자리)에서 쓸어도 다이얼이 돈다
+    area = document.querySelector('.fields__content > :not(.fdial)')!
+    swipe(400, 300)
+    expect(onScreen()).toBe('fields')
+    expect(currentField()).toBe('심리')
   })
 
   it('키보드로 학문을 바꾸면 화면 밖에서는 알림으로 전한다', () => {

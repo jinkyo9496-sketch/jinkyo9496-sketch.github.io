@@ -21,10 +21,21 @@
   /* 책의 입체감: 면 가장자리의 옅은 그늘, 뽑힌 책이 옆에 드리우는 그림자 */
   --edge-shade-soft: rgba(17, 17, 17, 0.08);
   --cast: rgba(17, 17, 17, 0.4);
+  /* 저자 화면: 사진 위 문장 밑에 까는 어두운 깔개(authors.css) */
+  --photo-scrim: rgba(17, 17, 17, 0.62);
+  /* 저자 화면의 암전 바탕(2026-12-07): 먹(#111111)은 너무 새까맣다는 편집자 의견으로 조금 덜 까만 먹색. App이 --page-bg에 넣는다 */
+  --dusk: #2a2a2a;
   /* 책의 종이 단면(위·아래·배): 표지보다 조금 누런 흰색. WebGL 서가가 읽어 쓴다 */
   --book-block: #f1eee6;
   /* 신간 소개의 말풍선(편집자가 준 그림의 초록). 종이색 글자와의 대비 3.5:1: 큰 글자(24px 이상·굵게)에만 쓴다 */
   --bubble: #5b9460;
+  /*
+   * 살짝 다듬은 모서리(2026-12-04, 편집자 요청: "너무 그냥 갖다 붙인 것 같아서 손이 찔릴 것 같아요"). "둥근 모서리 금지"의 예외로
+   * 세 곳에만 쓴다: 신간 소개의 영상, 책 페이지의 글 칸(내지 한 장), 저자 화면의 흐르는 사진
+   */
+  --corner: 6px;
+  /* 신간 소개 큰 문구의 '생각의 탄생'(48권의 분홍 별색. 편집자가 준 값: 2026-12-04). 바탕 #dddedf와의 대비 2.78:1: 아주 큰 글자의 강조에만 쓴다 */
+  --spot-pink: #f7258f;
   /* 표지가 정면으로 돌아올 때 한 번 스치는 빛 */
   --glint: rgba(255, 255, 255, 0.3);
   /* 종이·천 결: 아주 옅은 검은 알갱이(160px 타일) */
@@ -32,7 +43,7 @@
 
   --ease-shelf: cubic-bezier(0.32, 0.12, 0.2, 1);
   --dur-shelf: 680ms;
-  /* 화면 전환(인트로·신간 소개 ↔ 서가 ↔ 학제별 분류 ↔ 문장 카드). 실제 값은 App이 `app/screen.ts`의 SCREEN_TRANSITION_MS로 넣는다 */
+  /* 화면 전환(인트로·신간 소개 ↔ 서가 ↔ 저자 ↔ 학제별 분류 ↔ 사이트 소개). 실제 값은 App이 `app/screen.ts`의 SCREEN_TRANSITION_MS로 넣는다 */
   --dur-screen: 700ms;
 
   /* 화면 틀: 위·아래는 헤더와 하단 바 자리(S4) */
@@ -76,7 +87,7 @@ body {
 
 /*
  * 책 페이지의 색: 화면 전체의 바탕(--page-bg)과 그 위의 글자·선(--page-fg).
- * 평소에는 종이와 먹이고, 책 페이지가 열리면 App이 그 책의 대표색(`data/bookColors.ts`)을 .app에 넣는다.
+ * 평소에는 종이와 먹이고(서가에서 가운데 책이 앞표지를 보이는 동안에는 그 책의 옅은 바탕색: 아래 data-tint), 책 페이지가 열리면 App이 그 책의 대표색(`data/bookColors.ts`)을 .app에 넣는다.
  * 색으로 등록해 두어 값이 바뀔 때 부드럽게 넘어간다(등록을 모르는 브라우저에서는 바로 바뀐다).
  */
 @property --page-bg {
@@ -99,9 +110,11 @@ body {
 }
 
 /*
- * 화면 틀. 헤더는 맨 위에 떠 있고, 그 아래로 네 자리(웰컴 자리 / 서가 / 학제별 분류 / 문장 카드)가 위아래로 붙어 있다.
- * 화면을 바꿀 때는 넷을 감싼 .screens를 통째로 올리고 내린다(페이지는 스크롤하지 않는다).
- * 문장 카드(2026-11-27)는 맨 아래 자리다(quotes/quotes.css).
+ * 화면 틀. 헤더는 맨 위에 떠 있고, 그 아래로 세 자리(웰컴 자리 / 서가 / 저자)가 위아래로 붙어 있다.
+ * 화면을 바꿀 때는 셋을 감싼 .screens를 통째로 올리고 내린다(페이지는 스크롤하지 않는다).
+ * 사이트 소개(`about`. 2026-12-08)는 저자 자리 안의 맨 아래다(about/about.css): 저자 화면에서 조금 더 올라갈 뿐 칸을 차지하지 않는다.
+ * 전에 맨 아래 자리였던 문장 카드(2026-11-27)는 그때 없앴다.
+ * 학제별 분류(`fields`)는 서가 자리에 겹쳐 놓인 "분류로 보기"다(2026-12-08. 아래 `.screen--fields`): .screens가 움직이지 않는다.
  * 신간 소개(`feature`)는 웰컴 자리에 인트로와 겹쳐 놓인 화면이다: 인트로 ↔ 신간 소개에서는 .screens가 움직이지 않는다.
  */
 .app {
@@ -111,8 +124,8 @@ body {
   height: 100%;
   overflow: hidden;
   background: var(--page-bg);
-  /* 서가로 돌아올 때: 책이 돌아가는 동안 종이색으로 */
-  /* 서가로 돌아올 때: 먼저 책 페이지가 치워진다(종이색으로). 그 뒤에 책들이 돌아온다(motion.ts의 PAGE_CLOSE.clear) */
+  /* 서가로 돌아올 때: 먼저 책 페이지의 색이 걷힌다. 그 뒤에 책들이 돌아온다(motion.ts의 PAGE_CLOSE.clear).
+     서가의 바탕색이 켜져 있으면(2026-12-04부터 기본) 종이색이 아니라 그 책의 옅은 바탕색이 남고, 그때는 아래 .app[data-tint]의 시간(--dur-shelf)으로 넘어간다 */
   --page-clear: 450ms;
   /* 책 페이지를 열 때: 책이 들리고 나머지 책이 쓸려 나간 뒤에 들어온다(motion.ts의 PAGE_OPEN.pageAt) */
   --page-open-at: 1100ms;
@@ -120,6 +133,29 @@ body {
   transition:
     --page-bg var(--page-clear) linear,
     --page-fg var(--page-clear) linear;
+}
+
+/*
+ * 서가의 바탕색(data-tint. `data/shelfTint.ts`): 가운데 책의 옅은 대표색이 책이 놓이는 박자로 스며든다.
+ * 거둘 때(책장이 지나가기 시작함·다른 화면으로 감)는 위의 --page-clear로 종이색이 된다
+ */
+.app[data-tint] {
+  transition-duration: var(--dur-shelf, 680ms);
+}
+
+/*
+ * 저자 화면의 암전(data-dark. 2026-12-07 편집자 요청): 화면이 다 내려올 즈음부터 화면 전체(헤더·서가 자리·저자 칸)가 어두운 먹색(--dusk)으로 어두워지고
+ * 글자·선은 종이색이 된다. 책은 밝은 채로 남는다. 떠날 때는 위의 --page-clear로 돌아온다. 저자 칸의 문구도 같은 박자(authors.css)
+ */
+.app {
+  --dim-ms: 600ms;
+  --dim-delay: 500ms;
+}
+
+.app[data-dark] {
+  transition-duration: var(--dim-ms);
+  transition-delay: var(--dim-delay);
+  transition-timing-function: var(--ease-shelf);
 }
 
 /* 책 페이지를 열 때: 책이 자리로 옮겨 가는 동안 색이 들어온다. 책 페이지 사이에서는 조금 일찍 */
@@ -171,7 +207,7 @@ body {
 }
 
 /*
- * 인트로와 학제별 분류·문장 카드 화면은 늘 종이와 먹이다. 분류 화면의 3D 책에서 책 페이지를 열고 닫을 때는 화면이 옮겨 가는
+ * 인트로와 학제별 분류 화면은 늘 종이와 먹이다. 분류 화면의 3D 책에서 책 페이지를 열고 닫을 때는 화면이 옮겨 가는
  * 동안 두 화면이 함께 보이는데, 그때도 분류 화면의 색은 바뀌지 않는다(책의 대표색은 서가 화면만 입는다).
  */
 .app > .screens > .screen:not(.screen--shelf) {
@@ -186,8 +222,8 @@ body {
   top: 0;
   left: 0;
   width: 100%;
-  /* 세로로 쌓인 자리 넷(웰컴 자리 / 서가 / 학제별 분류 / 문장 카드): 한 화면은 이 높이의 1/4 */
-  height: 400%;
+  /* 세로로 쌓인 자리 셋(웰컴 자리 / 서가 / 저자): 한 화면은 이 높이의 1/3 */
+  height: 300%;
   transform: translate3d(0, 0, 0);
   /* --screen-delay: 서가에서 웰컴으로 올라갈 때만 있다(App). 가운데 책이 꽂히기 시작한 뒤에 화면이 움직인다 */
   transition: transform var(--dur-screen) var(--ease-shelf) var(--screen-delay, 0ms);
@@ -198,20 +234,127 @@ body {
   transition: none;
 }
 
-.screens[data-screen='shelf'] {
-  transform: translate3d(0, -25%, 0);
-}
-
+/* 분류로 보기는 서가와 같은 자리다 */
+.screens[data-screen='shelf'],
 .screens[data-screen='fields'] {
-  transform: translate3d(0, -50%, 0);
+  transform: translate3d(0, calc(-100% / 3), 0);
 }
 
-.screens[data-screen='quotes'] {
-  transform: translate3d(0, -75%, 0);
+/*
+ * 저자 화면(2026-12-04): 서가 자리에서 절반 넘게만 더 올라간다. 책의 아래쪽 5분의 1이 헤더 아래에 남고(--authors-shift,
+ * authors/layout.ts가 잰다) 그 아래에 문구와 저자 사진이 놓인다(authors/authors.css). 권수 다이얼(하단 바)은 사라진다.
+ */
+.screens[data-screen='authors'] {
+  transform: translate3d(0, calc(-100% / 3 - var(--authors-shift, 50vh)), 0);
+}
+
+/*
+ * 사이트 소개(2026-12-08 편집자 요청): 저자 화면에서 --about-lift만큼 더 올라간다. '듣는 서가명강'이 헤더 바로 아래에 닿고
+ * (남은 책은 헤더 뒤로 들어간다), 올린 만큼 화면 아래에 선 한 줄과 사이트 소개가 드러난다(authors/layout.ts의 ABOUT이 잰다)
+ */
+.screens[data-screen='about'] {
+  transform: translate3d(0, calc(-100% / 3 - var(--authors-shift, 50vh) - var(--about-lift, 160px)), 0);
+}
+
+.screens[data-screen='authors'] .screen--shelf > .bar,
+.screens[data-screen='about'] .screen--shelf > .bar {
+  opacity: 0;
 }
 
 .screen {
-  height: 25%;
+  height: calc(100% / 3);
+}
+
+/*
+ * 분류로 보기(2026-12-08 편집자 요청): 학제별 분류는 서가 화면의 다른 보기다. 서가 자리(둘째 칸)에 겹쳐 놓이고 바탕을
+ * 칠하지 않는다: 서가의 줄이 빠진 자리에 다이얼과 책이 들어선다(안의 것들이 언제 보이는지는 fields/fields.css).
+ * 보이지 않는 동안에는 누름이 아래의 서가로 내려간다.
+ */
+.screens > .screen--fields {
+  position: absolute;
+  top: calc(100% / 3);
+  left: 0;
+  z-index: 2;
+  width: 100%;
+}
+
+.screens:not([data-screen='fields']) > .screen--fields {
+  pointer-events: none;
+}
+
+/*
+ * 분류로 보기인 동안 서가 화면의 것들(책 줄·타이틀 띠·권수 다이얼, 날아가는 책을 기다리는 책 페이지)은 보이지 않는다.
+ * 서가의 줄은 오른쪽 밖에 나가 있다. 평소에는 전환 없이 바뀐다: 책이 날아가 닿는 순간·날아서 돌아오는 순간에 바로 바뀌어야 한다.
+ */
+.screens[data-screen='fields'] .screen--shelf > * {
+  opacity: 0;
+}
+
+.screens[data-screen='fields'] .screen--shelf > .shelf-canvas,
+.screens[data-screen='fields'] .stage .shelf,
+.screens[data-via='fields'] .screen--shelf > .shelf-canvas,
+.screens[data-via='fields'] .stage .shelf {
+  translate: 100% 0;
+}
+
+/* 분류 보기에서 내려온 저자 화면·사이트 소개(data-via): 위에 남는 책은 분류의 책이다. 서가의 줄은 오른쪽 밖에 그대로 있다 */
+.screens[data-via='fields'] .screen--shelf > .shelf-canvas,
+.screens[data-via='fields'] .stage .shelf {
+  transition: none;
+}
+
+.screens[data-snap] .stage > .band,
+.screens[data-snap] .screen--shelf > .bar {
+  transition: none;
+}
+
+/*
+ * `분류로 보기`를 눌렀을 때만(data-shift='leave'. 박자는 app/viewShift.ts, App이 --shift-*로 넣는다): 가운데 책이 책등으로
+ * 꽂힌 뒤(--shift-tuck) 서가의 줄이 오른쪽으로 빠져나간다(--shift-out). 타이틀 띠와 권수 다이얼은 그 사이에 옅어진다.
+ * 무대(.stage)는 CSS 서가의 줄이 빠질 때까지 보인다(WebGL 서가에서는 캔버스가 줄이다).
+ */
+.screens[data-shift='leave'] .screen--shelf > .shelf-canvas,
+.screens[data-shift='leave'] .stage .shelf {
+  opacity: 1;
+  transition: translate var(--shift-out, 880ms) var(--ease-shelf) var(--shift-tuck, 380ms);
+  animation: none;
+}
+
+.screens[data-shift='leave'] .screen--shelf > .stage {
+  opacity: 1;
+}
+
+.screens[data-shift='leave'] .stage > .band {
+  opacity: 0;
+  transition: opacity 240ms linear;
+}
+
+.screens[data-shift='leave'] .screen--shelf > .bar {
+  transition: opacity 240ms linear;
+}
+
+/*
+ * `서가로 보기`를 눌렀을 때(data-shift='enter'. 2026-12-08 편집자 요청): 분류의 책이 서랍으로 들어가고 다이얼이 밀려날 무렵
+ * (--shift-back-at) 서가의 줄이 책등인 채 오른쪽에서 들어온다(--shift-back: 빠질 때와 같은 속도). 타이틀 띠와 하단 바는
+ * 줄이 다 들어올 즈음 나타난다. 단계가 닫히면 가운데 책이 펼쳐진다(App의 closed).
+ */
+.screens[data-shift='enter'] .screen--shelf > .shelf-canvas {
+  transition: translate var(--shift-back, 880ms) var(--ease-shelf) var(--shift-back-at, 300ms);
+}
+
+.screens[data-shift='enter'] .stage .shelf {
+  transition: translate var(--shift-back, 880ms) var(--ease-shelf) var(--shift-back-at, 300ms);
+}
+
+.screens[data-shift='enter'] .stage > .band,
+.screens[data-shift='enter'] .screen--shelf > .bar {
+  animation: shift-show 300ms linear calc(var(--shift-back-at, 300ms) + var(--shift-back, 880ms) - 300ms) backwards;
+}
+
+@keyframes shift-show {
+  from {
+    opacity: 0;
+  }
 }
 
 /*
@@ -264,6 +407,8 @@ body {
 
 .stage .shelf {
   grid-row: 2;
+  /* 열도 못 박는다: 같은 칸을 덮는 왼쪽 판(.stage__side, 1열)이 먼저 자리를 잡으면 서가가 새 열(폭 0)로 밀려 책을 누를 수 없었다(2026-12-08) */
+  grid-column: 1;
 }
 
 /*
@@ -278,6 +423,8 @@ body {
 .shelf-canvas {
   position: absolute;
   inset: 0;
+  /* 웰컴의 주크박스: 책이 올라올 자리까지 위로 넓힌다(`Shelf3D`의 `raise`가 --canvas-raise를 넣는다. 평소 0) */
+  top: calc(var(--canvas-raise, 0px) * -1);
   /* 책은 타이틀 띠보다 위에 그린다: 집어 든 책이 띠까지 올라오면 제목이 책 뒤로 가려진다 */
   z-index: 1;
   pointer-events: none;

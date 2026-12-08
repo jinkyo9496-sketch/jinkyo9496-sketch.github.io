@@ -8,15 +8,18 @@ import {
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react'
-import type { Book } from '../data/books'
+import { books, type Book } from '../data/books'
 import { fieldBooks, fieldIndexOfBook, fields, type Field } from '../data/fields'
 import { dragAxis, isModalOpen, isTypingTarget } from '../shelf/useShelfGestures'
 import { play } from '../sound/play'
-import { edgeFadeWidth, fieldsView, type CanvasFrame } from './motion'
+import { CURRENT_REST, currentSilhouette } from '../shelf3d/motion'
+import { nearestStop } from '../fields/bandFollow'
+import { edgeFadeWidth, FIELDS_LAYOUT, fieldsView, type CanvasFrame } from './motion'
 import { createFieldsScene } from './scene'
 import type { FieldsFlight, FieldsReturn, FieldsReturnStep, FieldsRow, FieldsSceneFactory, FieldsSceneHandle } from './sceneTypes'
 import {
   releaseVelocity,
+  restScroll,
   revealScroll,
   rubberBand,
   scrollMoving,
@@ -51,6 +54,26 @@ export interface FieldBooks3DProps {
   field: Field
   /** 분류 화면이 보이는가. true가 될 때 책이 처음부터 등장하고, false인 동안에는 그리지 않는다 */
   active: boolean
+  /** `서가로 보기`로 떠나는 중인가(2026-12-08): 보이던 책이 서랍으로 들어간다(장면의 `leave`). 그동안 `active`는 켜 둔다 */
+  leaving?: boolean
+  /**
+   * 분류 보기의 끝(과학)에서 저자 화면으로 내려가 책이 화면 위에 남는 동안인가(2026-12-08 편집자 요청). 켜지는 순간 맨 앞에
+   * 보이는 책이 서랍 입구에 걸려 있으면 그 책이 멈출 자리로 줄을 오른쪽으로 민다(`restScroll`): 내려가며 앞표지가 다 보인다
+   */
+  rest?: boolean
+  /**
+   * 제목 띠가 가리킬 책이 바뀌었다(2026-12-08): `lead` = 빨간 선에 가장 가까운 책의 순번(넘기는 중이면 가고 있는 자리. 2026-12-08 5차),
+   * `hover` = 마우스 포인터가 올라간 책의 순번(없으면 null)
+   */
+  onPoint?: (point: { lead: number; hover: number | null }) => void
+  /**
+   * 줄이 움직일 때마다(끄는 동안·흐르는 동안 프레임마다) 자리를 알린다(2026-12-08 5차): 제목 띠가 따라간다(`fields/bandFollow.ts`).
+   * pos = 지금 스크롤(px), stops = 책마다 멈출 자리(px: 그 책의 가운데가 빨간 선에 오는 스크롤), focus = 첫 책의 왼쪽 끝에서
+   * 빨간 선(`FIELDS_LAYOUT.focus`)까지(px)
+   */
+  onScroll?: (track: { pos: number; stops: number[]; focus: number }) => void
+  /** 부모가 "그 책으로 가기"를 받아 갈 곳(책 아래의 권수 다이얼. 2026-12-08 5차): 그 책의 멈출 자리로 줄이 흘러간다 */
+  seek?: { current: ((index: number) => void) | null }
   /** WebGL로 그릴 수 없게 됐다(장면을 만들지 못함, 컨텍스트를 잃고 돌아오지 않음). 부모가 평면 표지로 바꾼다 */
   onFail?: (reason: string) => void
   /**
@@ -80,6 +103,19 @@ const WHEEL_LINE_PX = 16
 
 const STILL: ScrollMotion = { pos: 0, vel: 0, target: null }
 /** WebGL 컨텍스트를 잃은 뒤 돌아오기를 기다리는 시간(ms). 넘으면 평면 표지로 물러난다(서가와 같은 값) */
+/**
+ * 서가의 가운데 책이 화면에서 보이는 높이(px): 쉬는 자세(16° 돌아 앞으로 나옴)의 윤곽 위아래(`shelf3d/motion.ts`의
+ * `currentSilhouette`). 책의 비율은 서가 책들의 가운데 값으로 잰다(권마다 조금씩 다르다: 분류의 책 크기가 서가의 어느 책을
+ * 보던 중인지에 따라 바뀌지 않게). 2026-12-08 8차
+ */
+const mid = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]
+const LOOK_COVER = mid(books.map((b) => b.coverAspect))
+const LOOK_SPINE = mid(books.map((b) => b.spineAspect))
+export function shelfLookHeight(bookHeight: number): number {
+  const s = currentSilhouette({ coverWidth: bookHeight * LOOK_COVER, spineWidth: bookHeight * LOOK_SPINE, bookHeight, yaw: CURRENT_REST.yaw })
+  return s.bottom - s.top
+}
+
 export const CONTEXT_RESTORE_WAIT_MS = 1500
 
 /**
@@ -88,7 +124,7 @@ export const CONTEXT_RESTORE_WAIT_MS = 1500
  * 움직임과 배치는 장면(`scene.ts`)과 순수 계산(`motion.ts`)이 맡고, 여기서는 캔버스·크기·학문·보임 여부를 전한다.
  * 캔버스의 왼쪽 끝에서는 책이 옅어진다(`--edge-fade`: 투명도 마스크의 폭. 모양은 `fields.css`).
  *
- * 책이 다 돌아 멈추면(장면이 `onRow`로 알린다) 줄을 끌어 넘길 수 있다(네 권 이상일 때): 포인터로 잡고 좌우로 끌기(손을 떼면
+ * 책이 다 돌아 멈추면(장면이 `onRow`로 알린다) 줄을 끌어 넘길 수 있다(두 권 이상: 마지막 책의 가운데가 빨간 선보다 오른쪽일 때. 2026-12-08 5차): 포인터로 잡고 좌우로 끌기(손을 떼면
  * 관성, 끝에서는 저항하다 되돌아옴), ←/→로 한 권씩, 가로 휠. 움직임의 계산은 `scroll.ts`.
  * 캔버스는 장식이라 숨기고, 책마다 보이지 않는 버튼(이름 "N권 제목")을 멈춘 표지의 자리에 놓는다: 포커스 링이 책을 두르고,
  * Enter·Space나 책을 누르면 `onOpenBook`. 포인터는 버튼이 아니라 책 자리 전체가 받아 좌표로 책을 고른다(서가와 같은 방식).
@@ -97,6 +133,11 @@ export const CONTEXT_RESTORE_WAIT_MS = 1500
 export function FieldBooks3D({
   field,
   active,
+  leaving = false,
+  rest = false,
+  onPoint,
+  onScroll,
+  seek,
   onFail,
   onOpenBook,
   flight = null,
@@ -111,9 +152,10 @@ export function FieldBooks3D({
   const books = useMemo(() => fieldBooks(field), [field])
   /** 다 돌아 멈춘 줄(끌 수 있는 길이와 멈출 자리). 다 돌기 전·학문이 바뀌는 중에는 null */
   const [row, setRow] = useState<FieldsRow | null>(null)
-  const live = useRef({ field, onFail, onOpenBook, active, row, books, width: 0 })
+  /** focus = 첫 책의 왼쪽 끝에서 빨간 선까지(px. 책 자리의 크기에서 구한다) */
+  const live = useRef({ field, onFail, onOpenBook, onPoint, onScroll, active, row, books, width: 0, focus: 0 })
   useLayoutEffect(() => {
-    live.current = { ...live.current, field, onFail, onOpenBook, active, row, books }
+    live.current = { ...live.current, field, onFail, onOpenBook, onPoint, onScroll, active, row, books }
   })
 
   // ── 줄의 움직임(스크롤). 값은 ref에 두고 장면과 버튼 자리에 바로 쓴다(프레임마다 다시 그리지 않는다) ──
@@ -146,9 +188,29 @@ export function FieldBooks3D({
   const [back, setBack] = useState(false)
   /** 버튼이 없어지며 포커스를 끝의 책에 넘기는 중: 그 포커스는 줄을 넘기지 않는다(가던 목표를 덮지 않는다) */
   const handing = useRef(false)
+  /** 제목 띠가 가리킬 책을 부모에게 알린다(바뀌었을 때만) */
+  const pointed = useRef<{ lead: number; hover: number | null }>({ lead: 0, hover: null })
+  const tellPoint = useCallback((patch: Partial<{ lead: number; hover: number | null }>) => {
+    const next = { ...pointed.current, ...patch }
+    if (next.lead === pointed.current.lead && next.hover === pointed.current.hover) return
+    pointed.current = next
+    live.current.onPoint?.(next)
+  }, [])
+  /** 포인터가 올라간 책: 장면(살짝 돈다)과 제목 띠에 함께 알린다 */
+  const hoverBook = useCallback(
+    (over: number | null) => {
+      sceneRef.current?.setHover(over)
+      tellPoint({ hover: over })
+    },
+    [tellPoint],
+  )
   const syncMore = useCallback(() => {
     const max = live.current.row?.max ?? 0
     const at = motion.current.target ?? motion.current.pos
+    // 맨 앞의 책(제목이 먹색): 멈출 자리가 지금 자리(가고 있는 자리)에서 가장 가까운 책 = 빨간 선에 가장 가까운 책(2026-12-08 5차)
+    const stops = live.current.row?.stops ?? []
+    tellPoint({ lead: nearestStop(Math.min(at, max), stops) })
+    live.current.onScroll?.({ pos: motion.current.pos, stops, focus: live.current.focus })
     const ahead = max > 0 && at < max - 0.5
     const behind = max > 0 && at > 0.5
     // 포커스를 쥔 채 없어지면 포커스가 사라진다: `>`는 마지막 책으로, `<`는 첫 책으로 넘긴다
@@ -163,7 +225,7 @@ export function FieldBooks3D({
     }
     setMore(ahead)
     setBack(behind)
-  }, [])
+  }, [tellPoint])
 
   const stopMotion = useCallback(() => {
     cancelAnimationFrame(frame.current.id)
@@ -290,11 +352,12 @@ export function FieldBooks3D({
   // ── 치수: 책 자리의 크기와, 화면 전체를 덮는 캔버스 안에서 책 자리가 놓인 자리를 장면에 알린다 ──
   // 캔버스는 이 화면(`.screen`) 전체를 덮는다: 날아가는 책이 책 자리 밖(책 페이지에서 책이 떠 있는 자리)까지 간다.
   // 화면을 찾지 못하면(이 컴포넌트만 따로 쓸 때) 캔버스는 책 자리와 같다
-  const [box, setBox] = useState<{ width: number; height: number; pixelRatio: number; canvas: CanvasFrame } | null>(null)
+  const [box, setBox] = useState<{ width: number; height: number; pixelRatio: number; canvas: CanvasFrame; book?: number } | null>(null)
   useLayoutEffect(() => {
     const root = rootRef.current
     if (!root) return
     const screen = root.closest<HTMLElement>('.screen')
+    const shelfOf = () => document.querySelector<HTMLElement>('.screen--shelf .shelf')
     const measure = () => {
       const width = root.clientWidth
       const height = root.clientHeight
@@ -304,11 +367,22 @@ export function FieldBooks3D({
         screen && whole
           ? { width: screen.clientWidth, height: screen.clientHeight, left: at.left - whole.left, top: at.top - whole.top }
           : { width, height, left: 0, top: 0 }
-      const next = { width, height, pixelRatio: Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO), canvas }
+      // 서가의 책 높이(서가 칸의 `--book-h`): 분류의 책도 그 크기로 그린다(2026-12-08). 잴 수 없으면 적지 않는다
+      // 서가의 가운데 책은 책등 줄보다 앞으로 나와(CURRENT_POP) 원근 때문에 그만큼 크게 보인다: 분류의 책은 그 보이는 크기로 그린다
+      // (2026-12-08 4차 편집자 "분류의 책 크기는 서가의 책 크기랑 맞춰주세요")
+      // [바뀜 같은 날 8차 편집자 "분류에서 책 크기가 또 작아졌네요. 다시 돌려주세요"] 가운데 책은 앞으로 나온 데다 16° 돌아 있어
+      // 책등 쪽 모서리가 앞표지 면보다 더 크게 보인다: 그 윤곽의 높이(`shelfLookHeight`)에 맞춘다
+      const shelfBook = parseFloat(shelfOf()?.style.getPropertyValue('--book-h') ?? '')
+      const book = shelfBook > 0 ? shelfLookHeight(shelfBook) : undefined
+      // 서가의 책이 칸 가운데보다 올라가 있는 양: 분류의 책도 같은 높이에 놓는다(`fields.css`의 --fbook-lift)
+      const lift = parseFloat(shelfOf()?.style.getPropertyValue('--lift') ?? '')
+      root.parentElement?.style.setProperty('--fbook-lift', `${lift > 0 ? lift : 0}px`)
+      const next = { width, height, pixelRatio: Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO), canvas, book }
       setBox((prev) =>
         prev &&
         prev.width === next.width &&
         prev.height === next.height &&
+        prev.book === next.book &&
         prev.pixelRatio === next.pixelRatio &&
         prev.canvas.width === canvas.width &&
         prev.canvas.height === canvas.height &&
@@ -323,7 +397,12 @@ export function FieldBooks3D({
     const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null
     observer?.observe(root)
     if (screen) observer?.observe(screen)
+    // 서가의 책 높이가 바뀌면(창 크기) 다시 잰다
+    const shelf = shelfOf()
+    const styleWatch = shelf && typeof MutationObserver !== 'undefined' ? new MutationObserver(measure) : null
+    if (shelf) styleWatch?.observe(shelf, { attributes: true, attributeFilter: ['style'] })
     return () => {
+      styleWatch?.disconnect()
       window.removeEventListener('resize', measure)
       observer?.disconnect()
     }
@@ -343,7 +422,34 @@ export function FieldBooks3D({
     style?.setProperty('--stage-top', `${box.canvas.top}px`)
     style?.setProperty('--canvas-w', `${box.canvas.width}px`)
     style?.setProperty('--canvas-h', `${box.canvas.height}px`)
-  }, [box])
+    // 책의 높이(px): 옆의 세로 다이얼이 같은 높이로 놓인다(`fields.css`의 `--dial-h`. 2026-12-08). 다이얼은 형제라 함께 든 자리에 넣는다
+    const unit = fieldsView(box).pxPerUnit
+    rootRef.current?.parentElement?.style.setProperty('--fbook-h', `${unit.toFixed(1)}px`)
+    // 빨간 선: 제목 띠가 따라갈 기준(첫 책의 왼쪽 끝에서 잰 거리. 2026-12-08 5차). 바뀌었으면 띠에 다시 알린다
+    const focus = (FIELDS_LAYOUT.focus - FIELDS_LAYOUT.margin) * unit
+    if (focus !== live.current.focus) {
+      live.current.focus = focus
+      syncMore()
+    }
+    // 첫 책이 놓이는 왼쪽 끝(분류 화면의 왼쪽에서 잰 px): 위의 제목 띠가 거기서 잘린다(`fields.css`의 .ftitles. 2026-12-08 3차)
+    const root = rootRef.current
+    const frame = root?.closest<HTMLElement>('.fields')
+    if (!root || !frame) return
+    const edge = root.getBoundingClientRect().left - frame.getBoundingClientRect().left
+    frame.style.setProperty('--fbook-start', `${(edge + FIELDS_LAYOUT.margin * unit).toFixed(1)}px`)
+    // 책이 옅어지며 사라지는 선(책 자리의 왼쪽 끝 = 캔버스 마스크의 시작)과 그 폭: 제목 띠도 같은 선에서 같은 폭으로 옅어진다(2026-12-08 6차)
+    frame.style.setProperty('--fbook-edge', `${edge.toFixed(1)}px`)
+    frame.style.setProperty('--fbook-fade', `${edgeFadeWidth(fieldsView(box)).toFixed(2)}px`)
+  }, [box, syncMore])
+  // 사라지면(평면 표지로 물러남) 지운다: 띠는 왼쪽 여백으로 돌아간다
+  useEffect(() => {
+    const frame = rootRef.current?.closest<HTMLElement>('.fields')
+    return () => {
+      frame?.style.removeProperty('--fbook-start')
+      frame?.style.removeProperty('--fbook-edge')
+      frame?.style.removeProperty('--fbook-fade')
+    }
+  }, [])
 
   // ── 가리키는 학문: 바뀌면 보이던 책이 나가고 새 책이 들어온다(화면을 켜기 전에 먼저 알린다) ──
   useEffect(() => {
@@ -353,6 +459,11 @@ export function FieldBooks3D({
   useEffect(() => {
     scene?.setActive(active)
   }, [scene, active])
+
+  // `서가로 보기`로 떠나는 중(2026-12-08): 보이던 책이 학문을 바꿀 때처럼 서랍으로 들어간다
+  useEffect(() => {
+    if (leaving) scene?.leave?.()
+  }, [scene, leaving])
 
   // 책 페이지를 닫으면 그 책이 날아서 돌아오게 하는 함수를 부모에게 내준다. 그 책의 학문은 권 번호에서 찾는다
   // (부모의 상태가 아직 이 컴포넌트에 내려오기 전에 불려도 된다: 장면이 그 학문의 줄을 바로 세운다)
@@ -407,12 +518,34 @@ export function FieldBooks3D({
     if (at) glideTo(revealScroll(motion.current.pos, at, live.current.width, row.max))
   }, [row, glideTo])
 
+  // 저자 화면으로 내려가는 순간(rest): 서랍 입구에 걸린 맨 앞 책이 다 보이게 줄을 오른쪽으로 민다. 화면이 올라가는 동안 함께 움직인다
+  useEffect(() => {
+    if (!rest || !row || row.max <= 0 || !box) return
+    const boxes = live.current.books.map((_, i) => sceneRef.current?.bookBox(i) ?? null)
+    const from = motion.current.target ?? motion.current.pos
+    glideTo(restScroll(from, boxes, row.stops, edgeFadeWidth(fieldsView(box)), row.max))
+    // 켜지는 순간에만 본다(줄·치수가 바뀌어도 다시 밀지 않는다)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rest])
+
   // 버튼 자리: 줄이 멈추거나 다시 움직일 때, 책 자리의 크기가 바뀔 때, 학문이 바뀔 때 다시 놓는다(스크롤 중에는 `scrollTo`가 놓는다)
   useLayoutEffect(() => {
     placeButtons()
   }, [placeButtons, row, scene, box, books])
 
   const draggable = row !== null && row.max > 0
+
+  // ── 그 책으로 가기(책 아래의 권수 다이얼): 그 책의 멈출 자리로 흘러간다 ──
+  useEffect(() => {
+    if (!seek) return
+    seek.current = (index) => {
+      const stop = live.current.row?.stops[index]
+      if (stop !== undefined) glideTo(stop)
+    }
+    return () => {
+      seek.current = null
+    }
+  }, [seek, glideTo])
 
   // ── 키보드: ←/→는 줄을 한 권씩 넘긴다(끝에서 멈춤). 창이 열려 있거나 화면이 보이지 않으면 듣지 않는다 ──
   useEffect(() => {
@@ -502,16 +635,16 @@ export function FieldBooks3D({
         const [x, y] = localPoint(e, e.currentTarget)
         const over = sceneRef.current?.bookAt(x, y) ?? null
         e.currentTarget.dataset.over = over !== null ? 'book' : ''
-        if (e.pointerType === 'mouse') sceneRef.current?.setHover(live.current.row ? over : null)
+        if (e.pointerType === 'mouse') hoverBook(live.current.row ? over : null)
         return
       }
       const dx = e.clientX - d.x
       d.axis ??= dragAxis(dx, e.clientY - d.y)
-      // 세로로 더 움직였으면 줄을 넘기지 않는다(세로 쓸기는 다이얼 돌리기: `useScreen`이 받는다)
+      // 세로로 더 움직였으면 줄을 넘기지 않는다(세로 쓸기는 화면 이동: `useScreen`이 받는다. 색인에서 시작한 것만 색인을 돌린다)
       if (d.axis === 'y') drag.current = null
       if (d.axis !== 'x') return
       // 끄는 동안에는 포인터를 올린 책이 돌지 않는다
-      sceneRef.current?.setHover(null)
+      hoverBook(null)
       const max = live.current.row?.max ?? 0
       // 세 권 이하는 고정: 끌어도 움직이지 않는다(끈 뒤의 클릭만 막는다)
       if (max <= 0) return
@@ -535,7 +668,7 @@ export function FieldBooks3D({
     onPointerCancel: (e: ReactPointerEvent<HTMLDivElement>) => endDrag(e, false),
     onPointerLeave: (e: ReactPointerEvent<HTMLDivElement>) => {
       if (!drag.current) e.currentTarget.dataset.over = ''
-      sceneRef.current?.setHover(null)
+      hoverBook(null)
     },
     onClick: (e: ReactMouseEvent<HTMLDivElement>) => {
       // 책 버튼에서 온 클릭(키보드의 Enter·Space)은 그 버튼이 처리한다
@@ -593,7 +726,7 @@ export function FieldBooks3D({
     onPointerUp: apart,
     onPointerEnter: (e: ReactPointerEvent<HTMLButtonElement>) => {
       e.currentTarget.parentElement!.dataset.over = ''
-      sceneRef.current?.setHover(null)
+      hoverBook(null)
     },
   }
 

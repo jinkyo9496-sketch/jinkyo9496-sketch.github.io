@@ -238,7 +238,7 @@ describe('Shelf3D: driving the scene', () => {
     expect(stage.height).toBe(ROW)
     expect(stage.bookHeight).toBeCloseTo(BOOK_H, 1)
     expect(stage.pixelRatio).toBeLessThanOrEqual(2)
-    expect(scene.setActive).toHaveBeenLastCalledWith(true)
+    expect(scene.setActive).toHaveBeenLastCalledWith(true, false)
   })
 
   it('follows a controlled index, glide mode and its pace', () => {
@@ -254,11 +254,17 @@ describe('Shelf3D: driving the scene', () => {
     expect(create).toHaveBeenCalledTimes(1)
   })
 
+  it('still: 켜질 때 아래에서 올라오는 등장을 하지 않게 장면에 알린다(분류로 보기에서 돌아올 때. 2026-12-08)', () => {
+    const { rerender, create, scene } = setup({ active: false })
+    rerender(<Shelf3D books={books} createScene={create} initialIndex={20} active still />)
+    expect(scene.setActive).toHaveBeenLastCalledWith(true, true)
+  })
+
   it('tells the scene when the shelf screen is not showing', () => {
     const { rerender, create, scene } = setup({ active: false })
-    expect(scene.setActive).toHaveBeenLastCalledWith(false)
+    expect(scene.setActive).toHaveBeenLastCalledWith(false, false)
     rerender(<Shelf3D books={books} createScene={create} initialIndex={20} active />)
-    expect(scene.setActive).toHaveBeenLastCalledWith(true)
+    expect(scene.setActive).toHaveBeenLastCalledWith(true, false)
   })
 
   it('disposes the scene and removes its canvas on unmount', () => {

@@ -3,7 +3,7 @@ import type { Screen } from '../app/screen'
 import { LINEUP, lineupSlideMs, rowAfter, rowMotion, type RowPhase } from './lineup'
 
 /**
- * 웰컴 자리(웰컴·신간 소개)와 서가 사이에서 책 줄이 거치는 단계(`lineup.ts`)를 시간에 따라 넘긴다. App이 쓴다.
+ * 줄을 서는 화면(웰컴·신간 소개, 그리고 서가 아래의 저자 화면: `lineup.ts`의 `isLinedUp`)과 서가 사이에서 책 줄이 거치는 단계(`lineup.ts`)를 시간에 따라 넘긴다. App이 쓴다.
  * - 웰컴·신간 소개: 줄을 서 있다(`lineup`). 둘 사이를 오갈 때는 줄이 움직이지 않는다
  * - 신간 소개(또는 웰컴의 `[ 서가 보기 ]`) → 서가: 책등인 채 밀리고(`slide`) → 가운데 책이 펼쳐져 놓이고(`open`) → 평소의 서가
  * - 서가 → 신간 소개(또는 로고로 웰컴): 가운데 책이 꽂히고(`tuck`) → 줄이 1권 자리로 밀려 간다(`line`)

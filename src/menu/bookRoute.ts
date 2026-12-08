@@ -18,8 +18,8 @@ import { placeTotalMs } from '../shelf3d/motion'
  * 어느 길이든 `from`이 붙지 않아 닫으면 서가다.
  */
 export function menuBookRoute(state: ScreenState, index: number, count: number): RouteStep[] {
-  // 문장 카드 화면(2026-11-27)도 분류 화면처럼 서가가 보이지 않는 곳이다: 한 번에 간다
-  if (isBookView(state) || state.screen === 'fields' || state.screen === 'quotes') {
+  // 분류 화면에서는 한 번에 간다
+  if (isBookView(state) || state.screen === 'fields') {
     return [{ action: { type: 'openBook', index, menu: true }, afterMs: 0 }]
   }
   const pull: RouteStep['action'] = { type: 'openBook' }

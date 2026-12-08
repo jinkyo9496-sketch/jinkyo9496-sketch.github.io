@@ -1,33 +1,39 @@
+import { About } from './about/About'
+import { Authors } from './authors/Authors'
+import { useAuthorsLayout } from './authors/useAuthorsLayout'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { screenFromHash } from './app/bookHash'
 import {
   BOOK_RETURN_MS,
+  BOOK_WELCOME_RETURN_MS,
   SCREEN_TRANSITION_MS,
   bookOrigin,
   fieldOf,
+  viaOf,
   isBookView,
   isWelcome,
-  quoteOf,
   type Screen,
   type ScreenAction,
   type ScreenState,
 } from './app/screen'
 import { useBookHash } from './app/useBookHash'
-import { STEP_MOVE_MS, shelfMoveMs, useScreen, type RouteStep } from './app/useScreen'
+import { FOCUS_AFTER_WELCOME_BOOK, STEP_MOVE_MS, shelfMoveMs, useScreen, type RouteStep } from './app/useScreen'
 import { TitleBand } from './band/TitleBand'
 import { BottomBar } from './chrome/BottomBar'
+import { ShelfSideToggle } from './chrome/ShelfSideToggle'
 import { GpuWall } from './chrome/GpuWall'
 import { Header } from './chrome/Header'
 import './chrome/chrome.css'
+import './app/grain.css'
 import type { Blurb } from './data/blurbs'
 import { bookColors, pageColorsFor } from './data/bookColors'
 import { bookContent, endsAtStore } from './data/bookContent'
 import { clampSpread, maxSpread } from './reader/spread'
 import { useOpeningLeap } from './reader/useOpeningLeap'
 import { books } from './data/books'
-import { fieldIndexOfBook, fields } from './data/fields'
+import { fieldIndexOfBook, fields, stepInField } from './data/fields'
 import { BookDetail } from './detail/BookDetail'
-import { FEATURE_BUBBLES, Feature } from './feature/Feature'
+import { FEATURE_BOOK_NO, FEATURE_BUBBLES, Feature } from './feature/Feature'
 import { useFeature } from './feature/useFeature'
 import { Fields } from './fields/Fields'
 import type { FlightPhase, FlyReturner, FlyStarter } from './fields3d/FieldBooks3D'
@@ -36,18 +42,25 @@ import type { FieldsReturnStep, FieldsSceneFactory } from './fields3d/sceneTypes
 import { Intro } from './intro/Intro'
 import { Menu, MenuToggle, type MenuOpen } from './menu/Menu'
 import { menuBookRoute } from './menu/bookRoute'
+import { JUKEBOX_MOTION } from './intro/jukebox'
+import type { MyeongMask } from './intro/myeongMask'
+import { useJukebox, type JukeboxBookHop, type JukeboxStage } from './intro/useJukebox'
+import { LINEUP } from './intro/lineup'
 import { useLineup } from './intro/useLineup'
+import { useViewShift, VIEW_SHIFT_STYLE, viewShiftMs } from './app/viewShift'
 import { useLogoFlight } from './intro/useLogoFlight'
 import { usePeek } from './intro/usePeek'
 import { BookPage } from './page/BookPage'
-import { Quotes } from './quotes/Quotes'
 import { Shelf } from './shelf/Shelf'
-import { stepIndex } from './shelf/useShelfNavigation'
+import { JUKEBOX_FLIGHT, jukeboxFlightMs } from './shelf3d/jukeboxMotion'
 import { pagePointerTurn, type PageView } from './shelf3d/motion'
 import type { RendererChoice } from './shelf3d/renderer'
 import type { SceneFactory } from './shelf3d/sceneTypes'
 import { accelerationOff } from './shelf3d/renderer'
 import { watchTabbing } from './app/tabbing'
+import { myeongColorFor } from './data/myeongColors'
+import { fieldsTintOn, SHELF_TINT, shelfTintFor, shelfTintOn, shelfTintStrength } from './data/shelfTint'
+import { grainFromQuery, type Grain } from './data/grain'
 import { useShelfRenderer, webglSupport } from './shelf3d/useShelfRenderer'
 import { useSoundCues } from './sound/useSoundCues'
 
@@ -65,6 +78,16 @@ interface Props {
   createScene?: SceneFactory
   /** 학제별 분류의 3D 책 장면을 만드는 함수(테스트에서 가짜 장면을 넣는다). 주지 않으면 three 장면 */
   createFieldsScene?: FieldsSceneFactory
+  /** 서가 바탕색의 농도(0~1. 0이면 깔지 않는다). 주지 않으면 `data/shelfTint.ts`의 스위치를 따른다(지금은 50%가 켜져 있다. 테스트용) */
+  tint?: number
+  /** 바탕에 얹는 종이 질감(null이면 얹지 않는다). 주지 않으면 `data/grain.ts`의 스위치를 따른다(지금은 고운 결 fine이 켜져 있다. 개발 서버에서는 주소의 `?grain=soft`로 다른 결을 본다) */
+  grain?: Grain | null
+  /** 웰컴의 주크박스가 화면에서 재는 치수를 대신 넣는다(테스트용: jsdom에서는 잴 수 없어 주크박스가 꺼져 있다) */
+  jukeboxStage?: JukeboxStage
+  /** 주크박스가 다음 책을 고를 때 쓰는 0~1의 무작위(테스트용). 주지 않으면 `Math.random` */
+  random?: () => number
+  /** 주크박스가 뽑힌 책의 문장을 고를 때 쓰는 0~1의 무작위(테스트용. 책 고르기의 무작위와 따로다). 주지 않으면 `Math.random` */
+  quoteRandom?: () => number
 }
 
 /** 책 페이지의 글이 사라지는 시간(ms). 그 뒤에 책 페이지를 치운다(bookPage.css의 opacity 전환) */
@@ -108,6 +131,24 @@ const FLIGHT_STYLE = {
   '--return-fade-ms': `${FIELDS_RETURN.flyMs * FIELDS_FLIGHT.veilFrom + FIELDS_RETURN.settleMs}ms`,
 }
 
+/**
+ * 웰컴의 주크박스에서 뽑힌 책과 책 페이지 사이의 전환(2026-12-07 3차 편집자 요청). 분류 화면의 `flight`와 따로 둔다.
+ * - `fly`: 뽑힌 책이 들려 책 페이지의 자리로 날아가는 중. 상태는 이미 책 페이지지만 화면 틀은 웰컴 그대로다
+ * - `landed`: 닿았다. 전환 없이(`data-snap`) 책 페이지의 틀로 바꾼 직후(그 틀이 자리 잡을 때까지 표시를 한 커밋 더 둔다)
+ * - `settle`: 닫혔다. 상태는 인트로지만 화면은 책 페이지 그대로다: 글이 걷히기를(펼친 책이면 덮이기를) 기다린다
+ * - `return`: 전환 없이 웰컴의 틀로 바꾸고, 그 책이 앞표지 자리로 날아와 놓인다(주크박스가 그 책에서 이어진다)
+ */
+type WelcomeHop = 'fly' | 'landed' | 'settle' | 'return' | null
+
+/** 닿은 뒤 `data-snap`을 남겨 두는 시간(ms): 틀을 바꾼 커밋에서 표시가 함께 빠지면 화면 전환이 돈다 */
+const HOP_SNAP_MS = 60
+
+/** 날아가는 동안 바탕색이 그 책의 대표색으로 넘어가는 때와 걸리는 시간(`FLIGHT_STYLE`의 같은 변수를 덮는다) */
+const HOP_STYLE = {
+  '--fly-veil-at': `${JUKEBOX_FLIGHT.liftMs + JUKEBOX_FLIGHT.flyMs * JUKEBOX_FLIGHT.veilFrom}ms`,
+  '--fly-veil-ms': `${JUKEBOX_FLIGHT.flyMs * (JUKEBOX_FLIGHT.veilTo - JUKEBOX_FLIGHT.veilFrom)}ms`,
+}
+
 /** 미리보기가 없는 권: 면지만 있다 */
 const NO_PREVIEW = { pages: 0 }
 
@@ -128,8 +169,8 @@ export default function App(props: Props) {
   return blocked ? <GpuWall /> : <Site {...props} />
 }
 
-function Site({ blurbs, initial, renderer = 'auto', createScene, createFieldsScene }: Props) {
-  // 화면(인트로/신간 소개/서가/학제별 분류)과 현재 책 상태는 App이 가진다. 규칙은 `app/screen.ts`.
+function Site({ blurbs, initial, renderer = 'auto', createScene, createFieldsScene, tint, grain, jukeboxStage, random, quoteRandom }: Props) {
+  // 화면(인트로/신간 소개/서가/저자/학제별 분류/문장 카드)과 현재 책 상태는 App이 가진다. 규칙은 `app/screen.ts`.
   // 주소가 책 페이지(`#/book/N`)를 가리키면 그 책의 페이지에서 시작한다.
   const rootRef = useRef<HTMLDivElement>(null)
   // 책의 포커스 테두리는 Tab으로 다닐 때만 그린다(`app/tabbing.ts`)
@@ -141,17 +182,66 @@ function Site({ blurbs, initial, renderer = 'auto', createScene, createFieldsSce
   // 가운데 책이 펼쳐지고, 올라가면 그 책이 꽂힌 뒤 줄이 1권 자리로 돌아간다. 그 단계와 박자(`intro/lineup.ts`)
   // 서가에 내려온 뒤의 책 넘기기(특히 ←/→를 누르고 있는 gliding)에는 단계의 값이 끼지 않는다: 그때는 단계를 거둔다
   const row = useLineup(state.screen, isBookView(state), state.index, books.length, gliding)
+  // 서가로 보기 ↔ 분류로 보기(2026-12-08. `app/viewShift.ts`): 버튼으로 바꿀 때만 도는 전환의 단계.
+  // leave = 가운데 책이 꽂히고 서가의 줄이 오른쪽으로 빠진다(그 뒤에 분류의 책이 서랍에서 나온다), enter = 분류의 책이 서랍으로 들어가고 다이얼이 밀려난 뒤 서가의 줄이 오른쪽에서 들어온다
+  const shift = useViewShift(state.screen, isBookView(state))
   // 책이 한 번 움직이는 시간: CSS 서가와 타이틀 띠는 --dur-shelf로, WebGL 서가는 moveMs로 받는다
-  const moveMs = row.moveMs ?? shelfMoveMs({ gliding, glidePace, settling })
+  const moveMs = shift === 'leave' ? LINEUP.tuckMs : (row.moveMs ?? shelfMoveMs({ gliding, glidePace, settling }))
   const stageDuration = moveMs === STEP_MOVE_MS ? null : moveMs
-  /** 가운데 책을 펼치지 않는가: 책장이 지나가는 중이거나, 웰컴과 서가 사이에서 책등인 채 밀리고 꽂히는 중 */
-  const closed = gliding || row.closed
+  /** 가운데 책을 펼치지 않는가: 책장이 지나가는 중이거나, 웰컴과 서가 사이에서 책등인 채 밀리고 꽂히는 중, 분류로 보기로 넘어가는 중 */
+  // 분류로 보기인 동안과 거기서 돌아오는 동안(enter)에도 책등인 채다: 줄이 오른쪽에서 들어온 뒤(단계가 닫힌 뒤) 가운데 책이 펼쳐진다
+  const closed = gliding || row.closed || shift !== null || state.screen === 'fields'
+  // 보기가 바뀌는 동안에는 입력을 받지 않는다(다이얼이 들어서기 전에 돌거나, 서가의 책이 올라오는 중에 넘어가지 않게)
+  useLayoutEffect(() => {
+    if (shift) lock(viewShiftMs(shift))
+  }, [shift, lock])
   // WebGL 서가(three)는 따로 받는다. 받는 동안에는 서가 칸을 비워 둔다(그때 사용자는 인트로에 있다)
   const shelfRenderer = useShelfRenderer(renderer)
   // 인트로 아래에 서가의 책 머리가 비친다: 서가 화면을 얼마나 당겨 둘지를 재서 CSS에 넘긴다(`intro.css`가 쓴다)
   const introPeek = usePeek(rootRef, books)
+  // 서가 아래 저자 화면(2026-12-04): 화면을 얼마나 올리고 사진 줄을 어디에 둘지를 재서 CSS에 넘긴다(`authors/layout.ts`)
+  const authorsLayout = useAuthorsLayout(rootRef, books)
+  // ── 웰컴의 주크박스에서 뽑힌 책 ↔ 책 페이지(2026-12-07 3차. `WelcomeHop`) ──
+  // 단계는 주크박스(`useJukebox`)가 같은 그리기에서 따라와야 해서 여기서 정한다: 책 페이지가 인트로로 닫힌 그 그리기에서
+  // 돌아오는 단계로 들어선다(한 번이라도 평소의 웰컴으로 켜지면 로고 묶음이 가운데로 돌아가 버린다)
+  const [hopState, setHop] = useState<WelcomeHop>(null)
+  /** 닫은 뒤 돌아가기 전에 기다리는 시간(ms): 책 페이지의 글이 걷히고, 펼친 책이면 덮일 때까지 */
+  const [hopWait, setHopWait] = useState(0)
+  const welcomePage = shelfRenderer.renderer === 'webgl' && isBookView(state) && state.from === 'welcome'
+  const [welcomePageSeen, setWelcomePageSeen] = useState(welcomePage)
+  let hop = hopState
+  if (welcomePageSeen !== welcomePage) {
+    setWelcomePageSeen(welcomePage)
+    // 그 책 페이지가 인트로로 닫혔다: 책이 날아서 돌아온다. 날아가던 중이면(브라우저의 뒤로 가기) 틀이 아직 웰컴이니 바로 돌아온다
+    const closedToIntro = !welcomePage && state.screen === 'intro' && !isBookView(state) && shelfRenderer.renderer === 'webgl'
+    if (closedToIntro && hop !== 'settle' && hop !== 'return') hop = hop === 'fly' ? 'return' : 'settle'
+  }
+  // 거둔다: 날아가던 중·닿은 직후에 그 책 페이지가 없어졌거나(다른 곳으로 갔다), 돌아오던 중에 다시 열렸거나 인트로를 떠났다.
+  // 평소의 화면 이동으로 물러난다
+  if ((hop === 'fly' || hop === 'landed') && !welcomePage) hop = null
+  if ((hop === 'settle' || hop === 'return') && (isBookView(state) || state.screen !== 'intro')) hop = null
+  if (hop !== hopState) setHop(hop)
+  const jukeboxHop: JukeboxBookHop | null = hop === 'fly' ? 'out' : hop === 'settle' ? 'wait' : hop === 'return' ? { back: state.index } : null
   // 웰컴 ↔ 신간 소개: 헤더의 로고를 큰 로고 자리에 겹치는 값(`intro.css`가 쓴다. 큰 로고가 헤더로 날아간다)
-  const logoFlight = useLogoFlight(rootRef, `${state.screen} ${introPeek['--peek-zone'] ?? ''}`)
+  // 웰컴의 주크박스(2026-12-07. `intro/jukebox.ts`): 등장이 끝나면 서가의 줄이 돌고 책이 뽑혀 올라온다. 넣는 환경(WebGL 서가,
+  // 폭 900px 이상, 움직임 줄이기 꺼짐)의 웰컴에서만 돌고, 떠나면 그 그리기에서 바로 멈춘다
+  const jukebox = useJukebox(rootRef, {
+    screen: state.screen,
+    webgl: shelfRenderer.renderer === 'webgl',
+    books,
+    watch: `${introPeek['--peek-shift'] ?? ''} ${shelfRenderer.Shelf3D ? 'ready' : 'loading'}`,
+    stage: jukeboxStage,
+    random,
+    quoteRandom,
+    book: jukeboxHop,
+  })
+  // 주크박스를 넣지 않는 환경이 됐다(창이 좁아졌다 등): 돌아오는 전환을 거둔다(평소처럼 웰컴이 바로 보인다)
+  if ((hop === 'settle' || hop === 'return') && !jukebox.ready) {
+    hop = null
+    setHop(null)
+  }
+  // 주크박스가 로고 묶음을 왼쪽 위로 옮겨 두었으면 큰 로고는 그 자리에서 헤더로 날아간다(`jukebox.move`)
+  const logoFlight = useLogoFlight(rootRef, `${state.screen} ${introPeek['--peek-zone'] ?? ''}`, jukebox.move)
   const Shelf3D = shelfRenderer.Shelf3D
   const { screen, index } = state
   const onShelf = screen === 'shelf'
@@ -176,8 +266,8 @@ function Site({ blurbs, initial, renderer = 'auto', createScene, createFieldsSce
   // 서가가 보이지 않는 동안(학제별 분류), 그리고 거기서 돌아오기 시작하는 첫 순간까지는 책이 움직이는 전환을 끈다.
   // 다른 화면에서 책을 골라 올 때(주소의 책 번호 등) 책들이 미끄러지지 않고 제자리에서 나타난다.
   // 웰컴 화면에서는 끄지 않는다(2026-11-24): 서가의 책 머리가 비치고, 웰컴과 서가를 오갈 때 책이 꽂히고 밀리는 것이 보여야 한다.
-  // 문장 카드 화면(2026-11-27)도 서가가 보이지 않는 곳이다
-  const away = screen === 'fields' || screen === 'quotes'
+  // 분류로 보기로 넘어가는 동안(leave)에는 끄지 않는다: 가운데 책이 꽂히고 줄이 빠지는 것이 보여야 한다
+  const away = screen === 'fields' && shift !== 'leave'
   const [arriving, setArriving] = useState(away)
   useEffect(() => {
     if (away) {
@@ -287,6 +377,10 @@ function Site({ blurbs, initial, renderer = 'auto', createScene, createFieldsSce
         // 책 페이지의 모습(`data-page`)은 그대로 둔다: 캔버스가 겹쳐 넘어올 때까지 아무것도 움직이지 않는다
         setFlight(spread > 0 ? 'settle' : 'depart')
         setReturns({ count: returns.count + 1, waitMs: spread > 0 ? PAGE_SHUT_MS : 0 })
+      } else if (!pageOpen && hop === 'settle') {
+        // 웰컴의 주크박스에서 연 책 페이지를 닫았다: 책 페이지의 모습(`data-page`)은 그대로 두고, 글이 걷힌 뒤(펼친 책은
+        // 덮인 뒤) 그 책이 앞표지 자리로 날아서 돌아간다
+        setHopWait(spread > 0 ? PAGE_SHUT_MS : PAGE_LEAVE_MS + 40)
       } else {
         // 문장 카드에서 연 책 페이지(2026-11-27)도 전환 없이 다 차려진 채 열린다(`direct`): 책을 날리지 않고 화면이 서가 자리로 옮겨 간다
         setPageEntry(pageOpen && origin !== 'shelf' ? 'direct' : 'open')
@@ -335,15 +429,102 @@ function Site({ blurbs, initial, renderer = 'auto', createScene, createFieldsSce
     return () => clearTimeout(id)
   }, [flight, land, stepReturn, returns.waitMs])
   const flying = flight === 'fly'
+  // 웰컴의 주크박스에서 뽑힌 책 ↔ 책 페이지의 단계를 시간에 따라 넘긴다(장면의 알림 없이 타이머로: 서가 장면 하나가 그린다)
+  useEffect(() => {
+    if (!hopState) return
+    const [next, ms]: [WelcomeHop, number] =
+      hopState === 'fly'
+        ? ['landed', jukeboxFlightMs() + JUKEBOX_FLIGHT.restMs]
+        : hopState === 'landed'
+          ? [null, HOP_SNAP_MS]
+          : hopState === 'settle'
+            ? ['return', hopWait]
+            : [null, BOOK_WELCOME_RETURN_MS]
+    const id = setTimeout(() => setHop((at) => (at === hopState ? next : at)), ms)
+    return () => clearTimeout(id)
+  }, [hopState, hopWait])
+  // 돌아오는 동안(글이 걷히기를 기다리는 때부터 책이 놓일 때까지)에는 입력을 잠근다. 끝나거나 거둬지면 푼다
+  const hopBack = hop === 'settle' || hop === 'return'
+  const wasHopBack = useRef(false)
+  useLayoutEffect(() => {
+    if (hopBack && !wasHopBack.current) lock((hop === 'settle' ? hopWait : 0) + BOOK_WELCOME_RETURN_MS)
+    if (!hopBack && wasHopBack.current) unlock()
+    wasHopBack.current = hopBack
+  }, [hopBack, hop, hopWait, lock, unlock])
+  // 포커스: 닿으면 책 페이지의 제목으로(날아가는 동안에는 책 페이지가 아직 없다), 돌아오기 시작하면 인트로의 보이지 않는 제목으로
+  // (포커스 링도 `[ 서가 보기 ]`도 나타나지 않는다. 기다리는 동안에는 인트로가 조작에서 빠져 있어 받지 못한다)
+  const hopFocused = useRef<WelcomeHop>(null)
+  useLayoutEffect(() => {
+    if (hopFocused.current === hop) return
+    hopFocused.current = hop
+    const target = hop === 'landed' ? '.bookpage__title' : hop === 'return' ? FOCUS_AFTER_WELCOME_BOOK : null
+    if (target) rootRef.current?.querySelector<HTMLElement>(target)?.focus({ preventScroll: true })
+  }, [hop])
   /**
    * 책 페이지가 화면에 남아 있는가: 열려 있거나, 닫혔지만 분류 화면의 캔버스가 다 겹쳐 넘어올 때까지(settle·depart).
-   * 그동안 대표색·헤더·떠 있는 책(서가 장면)은 책 페이지의 것 그대로다
+   * 그동안 대표색·헤더·떠 있는 책(서가 장면)은 책 페이지의 것 그대로다.
+   * 웰컴의 주크박스에서 연 책 페이지를 닫고 글이 걷히기를 기다리는 동안(`hop`의 settle)도 같다
    */
-  const holding = flight === 'settle' || flight === 'depart'
+  const holding = flight === 'settle' || flight === 'depart' || hop === 'settle'
   /** 화면 틀이 지금 보이는 화면(책이 날아가는·돌아오는 동안에는 상태보다 한발 늦다) */
-  const shown: Screen = flying ? 'fields' : holding ? 'shelf' : screen
+  const shown: Screen = flying ? 'fields' : hop === 'fly' ? 'intro' : holding ? 'shelf' : screen
   const pageShown = pageOpen || holding
+  // 서가 왼쪽의 큰 `분류로 보기`(2026-12-08 편집자 요청): 책에 다 덮이기 전까지(`ShelfSideToggle`이 재서 알린다)는
+  // 왼쪽 아래의 `분류로 보기`를 감춘다. 보이는 것은 서가 화면에서, 책 페이지·보기 전환이 없을 때뿐이다
+  const [sideFits, setSideFits] = useState(false)
+  const sideShown = onShelf && !pageShown && shift === null
+  const sideOn = sideFits && sideShown
+  // 포커스를 쥔 쪽이 감춰지면 보이게 된 다른 쪽으로 넘긴다(Tab으로 와서 ←/→로 권을 넘긴 경우)
+  useLayoutEffect(() => {
+    const sideButton = document.querySelector<HTMLElement>('.stage__side-toggle')
+    const cornerButton = document.querySelector<HTMLElement>('.bar__view')
+    const active = document.activeElement
+    if (sideFits && active === cornerButton && sideOn) sideButton?.focus()
+    else if (!sideFits && active === sideButton) cornerButton?.focus()
+  }, [sideFits, sideOn])
   const pageColors = pageShown ? pageColorsFor(current.no) : null
+  // 서가의 바탕색: 가운데 책이 앞표지를 보이는 동안 그 책의 대표색을 옅게 깐다(`data/shelfTint.ts`). 글자·선은 먹 그대로
+  const [tintStrength] = useState(() => tint ?? shelfTintStrength())
+  // 분류 보기도 같다(2026-12-08 7차 편집자 요청): 위 제목 띠에서 먹색인 메인 책(빨간 선에 가장 가까운 책)의 옅은 대표색. `Fields`의 `onLead`
+  const [fieldsLead, setFieldsLead] = useState<number | null>(null)
+  const shelfTint =
+    tintStrength <= 0
+      ? null
+      : shelfTintOn({ screen, closed, pageShown })
+        ? shelfTintFor(current.no, tintStrength)
+        : fieldsLead !== null && fieldsTintOn({ screen, pageShown, shifting: shift !== null || flight !== null })
+          ? shelfTintFor(fieldsLead, tintStrength)
+          : null
+  // 종이 질감(`data/grain.ts`. 고운 결 fine으로 반영): 바탕을 칠하는 면에 종이의 결을 얹는다(`app/grain.css`)
+  const [paperGrain] = useState(() => (grain !== undefined ? grain : grainFromQuery(window.location.search, import.meta.env.DEV)))
+  // 신간 소개의 바탕색(2026-12-04): 소개하는 책의 책 페이지 색
+  const featureColors = !pageShown && shown === 'feature' ? pageColorsFor(FEATURE_BOOK_NO) : null
+  // 저자 화면의 암전(2026-12-07 편집자 요청): 이 화면에 도착하면 헤더와 서가 자리까지 화면 전체가 어두운 먹색(`--dusk`: 먹보다 조금 덜 까맣다)으로 어두워지고 책만 밝게 남는다.
+  // 글자·선은 종이색. 색은 서가용 토큰(책 페이지에서도 바뀌지 않는 값), 박자는 `index.css`의 `.app[data-dark]`
+  // 사이트 소개(2026-12-08)는 저자 화면이 조금 더 올라간 것이라 암전이 그대로 이어진다
+  const authorsDark = !pageShown && (shown === 'authors' || shown === 'about')
+  // 주크박스의 바탕색: 책이 올라오면 그 책의 옅은 대표색(서가의 바탕색과 같은 농도 50%. 스위치 `SHELF_TINT_ON`과는 따로다:
+  // 서가의 것은 서가 화면에서만, 이것은 웰컴에서만 깔린다). 다음 책이 올라올 때까지 남고, 웰컴을 떠나면 걷힌다
+  const jukeboxTint = jukebox.view.on && jukebox.view.tinted !== null ? shelfTintFor(jukebox.view.tinted, SHELF_TINT) : null
+  // 로고의 '명': 큰 로고에 입힌 권별 색을 헤더의 로고에도 넘겨 둔다(웰컴에서는 헤더의 로고가 보이지 않는다). 웰컴을 떠나 큰 로고가
+  // 헤더로 날아가는 순간 헤더의 로고가 같은 색에서 출발해 날아가며 원래의 하늘색으로 돌아간다(`intro.css`의 "헤더 로고의 '명'")
+  const [myeongMask, setMyeongMask] = useState<MyeongMask | null>(null)
+  const myeongTint = jukebox.view.on && jukebox.view.tinted !== null ? myeongColorFor(jukebox.view.tinted) : null
+  // 책이 올라올 자리까지 넓혀 둔 캔버스를 거두는 순간: 서가 화면의 자르는 선이 전환 없이 제자리로 돌아가게 한다
+  // (서가 화면이 다시 바탕을 칠하므로, 선이 천천히 내려오면 그동안 웰컴 자리의 아래쪽을 덮는다). 화면이 옮겨 가는 중일 수
+  // 있으니 그 움직임(translate)의 전환은 그대로 둔다
+  const jukeboxRaise = jukebox.raise
+  const wasRaised = useRef(false)
+  useLayoutEffect(() => {
+    const lowered = wasRaised.current && jukeboxRaise === 0
+    wasRaised.current = jukeboxRaise > 0
+    const shelfScreen = rootRef.current?.querySelector<HTMLElement>('.screen--shelf')
+    // 뽑힌 책이 책 페이지에 닿아 틀을 전환 없이 바꾸는 중(`data-snap`)에는 손대지 않는다: 그때는 당김도 전환 없이 옮긴다
+    if (!lowered || !shelfScreen || shelfScreen.parentElement?.hasAttribute('data-snap')) return
+    shelfScreen.style.transition = 'translate var(--dur-screen) var(--ease-shelf) var(--screen-delay, 0ms), clip-path 0s'
+    void shelfScreen.offsetHeight
+    shelfScreen.style.transition = ''
+  }, [jukeboxRaise])
 
   // 효과음(2026-11-25): 화면의 상태가 바뀔 때마다 그 사건의 소리 자리를 움직임의 시간표에 맞춰 부른다. 얹기만 한다:
   // 상태·입력·포커스에는 손대지 않는다(`sound/useSoundCues.ts`, 무엇을 언제 낼지는 `sound/cues.ts`)
@@ -514,6 +695,28 @@ function Site({ blurbs, initial, renderer = 'auto', createScene, createFieldsSce
     setDetailOpen(true)
   }
 
+  /**
+   * 신간 소개의 목업을 눌렀다(2026-12-04): 그 책의 상세 화면으로. 전체 메뉴에서 책을 골랐을 때와 같은 길이다
+   * (서가가 그 책으로 내려가 가운데에 놓인 뒤 뽑힌다. CSS 서가에서는 상세 창. 닫으면 서가이고, 위로 올라가면 다시 신간 소개다).
+   * 웰컴의 주크박스에서 뽑힌 책의 앞표지·도서명도 이 함수로 온다. 그 책은 서가를 거치지 않는다(2026-12-07 3차): 그 자리에서
+   * 살짝 들려 책 페이지의 자리로 날아가고(`hop`), 닫으면 웰컴으로 날아서 돌아와 주크박스가 그 책에서 이어진다
+   */
+  const openBookFromWelcome = (no: number) => {
+    const i = books.findIndex((book) => book.no === no)
+    if (i < 0 || anyDialogOpen()) return
+    // 전환이 도는 동안(날아가는 중·돌아오는 중)의 누름은 듣지 않는다
+    if (hop !== null) return
+    // 주크박스의 뽑힌 책이면(2026-12-07 3차): 그 책이 그 자리에서 들려 책 페이지의 자리로 날아간다. 서가를 거치지 않고,
+    // 닫으면 웰컴으로 돌아온다. 날릴 수 없으면(신간 소개의 목업, CSS 서가, 주크박스를 넣지 않는 환경) 위의 길 그대로다
+    const picked = jukebox.view.picked
+    const lifted = jukebox.view.on && (jukebox.view.phase === 'lift' || jukebox.view.phase === 'hold')
+    if (webgl && Shelf3D && canvasHost && jukebox.ready && screen === 'intro' && lifted && picked?.no === no) {
+      if (apply({ type: 'openBook', index: i, from: 'welcome' })) setHop('fly')
+      return
+    }
+    openBookFromMenu(i)
+  }
+
   /** 학제별 분류의 평면 표지를 눌렀다: 그 책의 상세 창을 연다. 화면과 서가의 책은 그대로다 */
   const openDetailFromFields = (no: number, opener: HTMLElement) => {
     const i = books.findIndex((book) => book.no === no)
@@ -521,21 +724,6 @@ function Site({ blurbs, initial, renderer = 'auto', createScene, createFieldsSce
     detailOpener.current = opener
     setDetailIndex(i)
     setDetailOpen(true)
-  }
-
-  /**
-   * 문장 카드의 `자세히 보기`를 눌렀다(2026-11-27): 그 책의 상세로 간다. WebGL 서가면 책 페이지(닫으면 보던
-   * 문장 카드로 돌아온다: `from: 'quotes'`. 책이 날아가는 전환 없이 화면이 서가 자리로 옮겨 간다), CSS 서가면 분류 화면의
-   * 평면 표지처럼 상세 창(화면과 서가의 책은 그대로, 닫히면 누른 버튼으로 포커스)
-   */
-  const openBookFromQuotes = (no: number, opener: HTMLElement) => {
-    if (!webgl) {
-      openDetailFromFields(no, opener)
-      return
-    }
-    const i = books.findIndex((book) => book.no === no)
-    if (i < 0 || anyDialogOpen()) return
-    apply({ type: 'openBook', index: i, from: 'quotes' })
   }
 
   // 닫히면 연 곳으로 포커스를 돌려준다. 서가의 책에서 열었다면 지금의 가운데 책으로
@@ -557,17 +745,33 @@ function Site({ blurbs, initial, renderer = 'auto', createScene, createFieldsSce
       // 책이 돌아갈 채비를 하는 동안(settle·depart)에는 책 페이지의 모습 그대로다
       data-view={pageShown ? 'book' : undefined}
       data-page={pageShown ? pageEntry : undefined}
-      data-fly={flying || undefined}
+      data-fly={flying || hop === 'fly' || undefined}
       data-return={flight === 'return' || undefined}
+      data-tint={shelfTint ? '' : undefined}
+      data-dark={authorsDark ? '' : undefined}
+      // 주크박스가 도는 동안: 바탕색이 800ms에 걸쳐 바뀐다(`intro.css`)
+      data-jukebox={jukebox.view.on ? '' : undefined}
+      data-grain={paperGrain ?? undefined}
       style={
         {
           '--dur-screen': `${SCREEN_TRANSITION_MS}ms`,
           // 서가에서 웰컴으로 올라갈 때는 화면이 조금 늦게 움직인다: 가운데 책이 꽂히는 것이 먼저 보인다
           '--screen-delay': `${row.screenDelayMs}ms`,
           ...FLIGHT_STYLE,
+          ...VIEW_SHIFT_STYLE,
+          ...(hop === 'fly' && HOP_STYLE),
           ...introPeek,
+          ...authorsLayout,
           ...logoFlight,
-          // 책 페이지: 그 책의 대표색이 화면 전체의 바탕이 되고, 글자·선은 먹과 종이 중 잘 읽히는 쪽
+          // 서가의 바탕색: 가운데 책이 앞표지를 보이는 동안 그 책의 옅은 대표색(`data/shelfTint.ts`). 글자·선은 먹 그대로
+          ...(shelfTint && { '--page-bg': shelfTint }),
+          ...(jukeboxTint && { '--page-bg': jukeboxTint }),
+          ...(myeongTint && { '--myeong-tint': myeongTint }),
+          '--jukebox-color-ms': `${JUKEBOX_MOTION.colorMs}ms`,
+          ...(jukeboxRaise > 0 && { '--jukebox-raise': `${Math.round(jukeboxRaise * 10) / 10}px` }),
+          // 신간 소개: 소개하는 책의 책 페이지 바탕색·글자색(책 페이지가 열린 것은 아니다. 웰컴으로 가면 종이색으로 돌아오고, 서가로 가면 걷혔다가 책이 놓이면 서가의 바탕색이 깔린다)
+          ...(featureColors && { '--page-bg': featureColors.background, '--page-fg': featureColors.text }),
+          ...(authorsDark && { '--page-bg': 'var(--dusk)', '--page-fg': 'var(--shelf-paper)' }),
           ...(pageColors && { '--page-bg': pageColors.background, '--page-fg': pageColors.text }),
         } as CSSProperties
       }
@@ -578,11 +782,13 @@ function Site({ blurbs, initial, renderer = 'auto', createScene, createFieldsSce
         onHome={() => apply({ type: 'openIntro' }, 'focus')}
         // 책이 날아가는 동안에는 헤더가 아직 종이색이다: 로고는 닿은 뒤에 책 페이지의 것으로 바꾼다
         // (돌아갈 때는 거꾸로: 책이 날기 시작할 때 서가의 것으로 바꾼다)
-        tone={pageShown && !flying ? bookColors[current.no]?.text : undefined}
-        mono={pageShown && !flying}
+        tone={pageShown && !flying && hop !== 'fly' ? bookColors[current.no]?.text : authorsDark ? 'paper' : undefined}
+        mono={pageShown && !flying && hop !== 'fly'}
         // 전체 메뉴 버튼: 헤더의 로고가 보이는 화면에서만(인트로에서는 로고와 함께 거둔다)
         end={<MenuToggle open={menuOpen} onToggle={(byKeys) => (menuOpen ? closeMenu() : setMenu(byKeys ? 'keys' : 'pointer'))} />}
-        endOff={screen === 'intro'}
+        // (뽑힌 책이 책 페이지를 오가는 동안에는 화면 틀이 보이는 화면을 따른다)
+        endOff={shown === 'intro'}
+        myeong={myeongMask}
       />
       {/* 전체 메뉴: 헤더 바로 아래로 펼쳐진다. 헤더·화면들 밖이라 책 페이지에서 열어도 종이와 먹이다 */}
       <Menu
@@ -594,21 +800,44 @@ function Site({ blurbs, initial, renderer = 'auto', createScene, createFieldsSce
         onShelf={() => goFromMenu({ type: 'jumpTo', screen: 'shelf' })}
         onBook={openBookFromMenu}
       />
-      {/* 네 자리(웰컴 자리 · 서가 · 학제별 분류 · 문장 카드)가 위아래로 붙어 함께 움직인다(페이지 스크롤이 아니라 transform). 보이지 않는 화면은 inert */}
-      {/* 책이 날아가는 동안에는 분류 화면을 그대로 보이고, 닿으면 전환 없이(data-snap) 서가 자리로 바꾼다 */}
-      {/* 돌아갈 때는 거꾸로: 분류 화면의 캔버스가 다 겹쳐 넘어올 때까지 서가 자리(책 페이지)를 보이다가 전환 없이 바꾼다 */}
+      {/* 세 자리(웰컴 자리 · 서가 · 저자)가 위아래로 붙어 함께 움직인다(페이지 스크롤이 아니라 transform). 보이지 않는 화면은 inert */}
+      {/* 학제별 분류는 서가 자리에 겹쳐 놓인 "분류로 보기"다(2026-12-08): 화면 틀은 움직이지 않고 보이는 것만 바뀐다 */}
+      {/* 책이 날아가는 동안에는 분류로 보기를 그대로 보이고, 닿으면 전환 없이(data-snap) 책 페이지로 바꾼다 */}
+      {/* 돌아갈 때는 거꾸로: 분류의 캔버스가 다 겹쳐 넘어올 때까지 책 페이지를 보이다가 전환 없이 바꾼다 */}
       {/* 신간 소개는 웰컴과 같은 자리다(`data-place`): 화면이 밀려 올라가지 않고 아래에 서가의 책 머리가 그대로 비친다 */}
       <div
         className="screens"
         data-screen={shown}
         data-place={isWelcome(shown) ? 'welcome' : undefined}
         data-from={cameFrom ?? undefined}
-        data-snap={flight ? '' : undefined}
+        // 분류 보기의 끝(과학)에서 저자 화면·사이트 소개로 내려와 있다: 위에 남는 책이 분류의 책이다(`fields.css`·`index.css`)
+        data-via={viaOf(state) ?? undefined}
+        data-snap={flight || hop ? '' : undefined}
+        // 버튼으로 보기를 바꾸는 동안(서가 ↔ 분류)의 단계: 서가의 줄이 빠지고 분류의 것들이 들어선다(`index.css`·`fields.css`)
+        data-shift={shift ?? undefined}
+        // 주크박스: 책이 올라올 자리까지 서가 캔버스와 자르는 범위를 넓혀 둔 동안(`intro.css`)
+        data-raise={jukeboxRaise > 0 ? '' : undefined}
         // 전체 메뉴가 열려 있는 동안: 아래의 화면은 그대로 보이되 조작되지 않는다
         inert={menuOpen || undefined}
       >
-        <div className="screen" data-screen-name="intro" {...offScreen(screen !== 'intro')}>
-          <Intro onOpenShelf={(from) => apply({ type: 'openShelf' }, from === 'button' ? 'focus' : 'none')} />
+        {/* 책 페이지를 닫고 글이 걷히기를 기다리는 동안(hop의 settle)에는 인트로가 아직 보이지 않는다 */}
+        <div className="screen" data-screen-name="intro" {...offScreen(screen !== 'intro' || hop === 'settle')}>
+          <Intro
+            onOpenShelf={(from) => apply({ type: 'openShelf' }, from === 'button' ? 'focus' : 'none')}
+            // 주크박스의 단계·뽑힌 책·배치: 로고 묶음과 '명', 뽑힌 책의 글·영상이 이것을 받아 그린다
+            jukebox={jukebox.view}
+            // 뽑힌 책의 앞표지·도서명을 눌렀다: 그 책이 책 페이지의 자리로 날아간다(닫으면 웰컴으로 돌아온다. 2026-12-07 3차)
+            onOpenBook={openBookFromWelcome}
+            hop={hop === 'fly' ? 'out' : hop === 'return' ? 'in' : undefined}
+            // 멈춤(Q13): 포인터·키보드 포커스·영상 재생으로 잡고 있는 동안에는 그 책에서 머문다
+            onJukeboxHold={jukebox.hold}
+            // 조작부(2026-12-08): `다음`으로 넘기기, 일시정지
+            onJukeboxSkip={jukebox.skip}
+            onJukeboxPause={jukebox.togglePause}
+            random={quoteRandom}
+            blurbs={blurbs}
+            onMyeong={setMyeongMask}
+          />
         </div>
         {/* 신간 소개: 인트로 위에 겹쳐 놓인다(`.screen--feature`). 서가 화면보다 앞에 두어 비치는 책이 그 위에 그려진다 */}
         <div className="screen screen--feature" data-screen-name="feature" {...offScreen(screen !== 'feature')}>
@@ -617,13 +846,16 @@ function Site({ blurbs, initial, renderer = 'auto', createScene, createFieldsSce
             instant={feature.instant}
             active={screen === 'feature'}
             onOpenShelf={() => apply({ type: 'openShelf' })}
+            onOpenBook={openBookFromWelcome}
+            onReplay={feature.replay}
           />
         </div>
         <div
           className="screen screen--shelf"
           data-screen-name="shelf"
           data-still={still || undefined}
-          {...offScreen(!onShelf)}
+          // 뽑힌 책이 날아가는 동안에는 화면이 아직 웰컴이다: 그 위에 걸친 서가 화면은 조작에서 뺀다
+          {...offScreen(!onShelf || hop === 'fly')}
         >
           {webgl && <div ref={setCanvasHost} className="shelf-canvas" aria-hidden="true" />}
           <main
@@ -665,15 +897,33 @@ function Site({ blurbs, initial, renderer = 'auto', createScene, createFieldsSce
                 // 책이 돌아갈 채비를 하는 동안(settle·depart)에도 떠 있는 책을 계속 그린다: 펼쳐져 있었으면 그동안 덮인다
                 // 웰컴 자리(인트로·신간 소개)에서도 그린다: 서가의 책 머리가 그 아래에 비친다. 서가로 내려올 때는 켜진 채라
                 // 책이 아래에서 다시 올라오는 등장(`setActive(true)`)이 돌지 않는다: 비치던 책이 그대로 서가가 된다
-                active={onShelf || holding || isWelcome(screen)}
+                // 저자 화면(2026-12-04)에서도 그린다: 책의 아래쪽이 화면 위에 남아 있다. 사이트 소개에서는 헤더 뒤로 들어가지만
+                // 계속 그린다: 저자 화면으로 돌아올 때 책이 아래에서 다시 올라오는 등장이 돌지 않는다
+                // 분류로 보기로 넘어가는 동안(leave)에도 그린다: 가운데 책이 꽂히고 줄이 빠진다. 다 넘어가면 그리지 않는다
+                active={onShelf || holding || isWelcome(screen) || screen === 'authors' || screen === 'about' || shift === 'leave'}
+                // 분류로 보기에서 돌아올 때(enter)는 아래에서 올라오지 않는다: 책등인 줄이 오른쪽에서 들어온다
+                still={shift === 'enter'}
                 onFail={shelfRenderer.fail}
-                page={{ open: pageShown, side: 'front', spread, peek: spread > 0 ? peek : null }}
+                // `jukebox`: 이 열림·닫힘이 주크박스의 뽑힌 책과 오가는 것인가(장면이 그 책을 날린다)
+                page={{ open: pageShown, side: 'front', spread, peek: spread > 0 ? peek : null, ...(hop !== null && { jukebox: true }) }}
                 canvasHost={canvasHost}
+                // 주크박스: 줄을 밀 자리와 뽑힌 책, 책이 올라올 자리까지 캔버스를 위로 넓힐 양
+                jukebox={jukebox.scene}
+                raise={jukeboxRaise}
                 {...(createScene && { createScene })}
               />
             ) : (
               <section className="shelf" aria-label="서가명강 서가" />
             )}
+            {/* 서가 왼쪽의 큰 `분류로 보기`(2026-12-08): 책의 세로 가운데 높이. 왼쪽에 책이 쌓이면 책 밑에 깔려 덮이고, 다 덮이면 감춘다(같은 날 편집자 요청) */}
+            <ShelfSideToggle
+              books={books}
+              currentIndex={index}
+              shown={sideShown}
+              onOpenFields={() => apply({ type: 'openFields' }, 'focus')}
+              onFit={setSideFits}
+              flat={shelfRenderer.renderer === 'css'}
+            />
             </div>
           </main>
           <BottomBar
@@ -681,8 +931,14 @@ function Site({ blurbs, initial, renderer = 'auto', createScene, createFieldsSce
             currentIndex={index}
             onGo={goByDial}
             hidden={pageShown}
+            // 왼쪽 끝의 `분류로 보기`(2026-12-08): 학제별 분류를 이 화면의 다른 보기로 연다
+            onOpenFields={() => apply({ type: 'openFields' }, 'focus')}
+            // 서가 왼쪽의 큰 `분류로 보기`가 조금이라도 보이는 동안에는 감춘다(2026-12-08 편집자 요청)
+            viewOff={sideFits}
           />
-          {(pageOpen || leaving) && (
+          {/* 뽑힌 책이 날아가는 동안에는 만들지 않는다: 닿은 뒤에 글이 나타난다(그동안 서가 화면은 웰컴의 당긴 자리에 있다).
+              돌아오는 동안에도 없다: 글은 그 전에 다 걷혔고, 날아가던 도중에 닫혔으면 나타난 적이 없다 */}
+          {((pageOpen && hop !== 'fly') || (leaving && hop !== 'return')) && (
             <BookPage
               // 닫히던 중에 다시 열리면 새로 만든다(글이 들어오는 움직임이 처음부터 다시 돈다)
               key={pageOpens}
@@ -706,32 +962,38 @@ function Site({ blurbs, initial, renderer = 'auto', createScene, createFieldsSce
             />
           )}
         </div>
-        <div className="screen" data-screen-name="fields" {...offScreen(screen !== 'fields')}>
+        {/* 저자(2026-12-04): 서가 아래. 서가 화면이 절반쯤 올라가 책의 아래쪽이 남고, 그 아래에 저자 사진이 흐른다 */}
+        {/* 사이트 소개(2026-12-08): 같은 자리의 저자 칸 바로 아래. 한 번 더 내리면 화면이 조금 더 올라가 드러난다 */}
+        <div
+          className="screen screen--authors"
+          data-screen-name="authors"
+          {...offScreen(screen !== 'authors' && screen !== 'about')}
+        >
+          <Authors active={screen === 'authors' || screen === 'about'} />
+          <About shown={screen === 'about'} />
+        </div>
+        {/* 분류로 보기(2026-12-08): 서가 자리에 겹쳐 놓인다(`.screen--fields`). 바탕을 칠하지 않는다 */}
+        <div className="screen screen--fields" data-screen-name="fields" {...offScreen(screen !== 'fields')}>
           <Fields
             currentField={fieldOf(state)}
             onFieldChange={(i) => apply({ type: 'goField', index: i })}
             // 책 자리도 서가와 같은 판정을 따른다: WebGL 서가면 3D 책(누르면 책 페이지), 아니면 평면 표지(누르면 상세 창)
             renderer={shelfRenderer.renderer}
             // 책이 날아가 책 페이지와 겹쳐 넘어갈 때까지는 분류 화면의 장면이 계속 그린다
-            active={screen === 'fields' || flight !== null}
+            // 서가의 줄이 다 빠진 뒤에(leave가 끝난 뒤) 책이 서랍에서 나온다
+            // `서가로 보기`로 돌아가는 동안(enter)에도 그린다: 펼쳐진 책이 서랍으로 들어간다(`leaving`)
+            // 분류 보기에서 내려간 저자 화면·사이트 소개에서도 그린다(위에 책이 남는다. 돌아와도 책이 다시 나오지 않는다)
+            active={(screen === 'fields' && shift !== 'leave') || flight !== null || shift === 'enter' || viaOf(state) === 'fields'}
+            leaving={shift === 'enter'}
+            // 내려가는 순간 서랍 입구에 걸린 맨 앞 책이 다 보이게 줄이 오른쪽으로 밀린다(2026-12-08 편집자 요청)
+            rest={viaOf(state) === 'fields'}
             flight={flight}
             returner={fieldsReturner}
             createBooksScene={createFieldsScene}
             onOpenBook={openBookFromFields}
             onOpenDetail={openDetailFromFields}
-          />
-        </div>
-        {/* 문장 카드(2026-11-27): 맨 아래 화면. 온전히 한 화면 아래에 있다(분류 화면에 비치지 않는다: 2차) */}
-        <div className="screen screen--quotes" data-screen-name="quotes" {...offScreen(screen !== 'quotes')}>
-          <Quotes
-            // 문장 전체가 한 더미다(학문과 상관없다). 몇 번째 장인지는 화면을 오가도 남는다(`app/screen.ts`의 `quote`)
-            index={quoteOf(state)}
-            active={screen === 'quotes'}
-            // 문장 카드 화면에서 next·prev는 카드를 한 장 넘긴다(끝에서 처음으로 돈다)
-            onPrev={prev}
-            onNext={next}
-            onOpenBook={openBookFromQuotes}
-            blurbs={blurbs}
+            onOpenShelf={() => apply({ type: 'openShelf' }, 'focus')}
+            onLead={setFieldsLead}
           />
         </div>
       </div>
@@ -740,9 +1002,10 @@ function Site({ blurbs, initial, renderer = 'auto', createScene, createFieldsSce
         onClose={closeDetail}
         books={books}
         currentIndex={detailIndex ?? index}
-        // 분류 화면에서 연 상세 창은 서가를 움직이지 않고 창 안에서만 책을 넘긴다
-        onPrev={detailIndex === null ? prev : () => setDetailIndex(stepIndex(detailIndex, { type: 'prev' }, books.length))}
-        onNext={detailIndex === null ? next : () => setDetailIndex(stepIndex(detailIndex, { type: 'next' }, books.length))}
+        // 분류 보기에서 연 상세 창은 서가를 움직이지 않고 창 안에서만 책을 넘긴다: 그 학문의 책 안에서 돈다(2026-12-08)
+        onPrev={detailIndex === null ? prev : () => setDetailIndex(stepInField(detailIndex + 1, -1, books.length) - 1)}
+        onNext={detailIndex === null ? next : () => setDetailIndex(stepInField(detailIndex + 1, 1, books.length) - 1)}
+        loop={detailIndex !== null}
         blurbs={blurbs}
       />
     </div>

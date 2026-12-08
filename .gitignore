@@ -32,3 +32,7 @@ public/full/
 /docs/
 CLAUDE.md
 /*.png
+
+# 저자 사진 원본(사이트는 16:9로 자른 public/authors/만 쓴다)과 화면 시안(2026-12-08)
+/서가 아래 저자/
+/prototype/

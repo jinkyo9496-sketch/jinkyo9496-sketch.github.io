@@ -6,8 +6,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fieldBooks, fields } from '../src/data/fields'
 import { Fields } from '../src/fields/Fields'
 import { CONTEXT_RESTORE_WAIT_MS, FieldBooks3D, type FlyReturner } from '../src/fields3d/FieldBooks3D'
-import { edgeFadeWidth, fieldsView } from '../src/fields3d/motion'
+import { edgeFadeWidth, FIELDS_LAYOUT, fieldsView } from '../src/fields3d/motion'
 import { FIELDS_SCROLL, rubberBand } from '../src/fields3d/scroll'
+import { CURRENT_POP } from '../src/shelf/layout'
+import { books as allBooks } from '../src/data/books'
+import { CURRENT_REST, currentSilhouette, PERSPECTIVE } from '../src/shelf3d/motion'
 import type { FieldsRow, FieldsSceneFactory, FieldsSceneHandle } from '../src/fields3d/sceneTypes'
 
 const WIDTH = 818
@@ -33,6 +36,7 @@ const fakeScene = () => {
     setStage: vi.fn(),
     setField: vi.fn<FieldsSceneHandle['setField']>(),
     setActive: vi.fn(),
+    leave: vi.fn(),
     setScroll,
     setHover: vi.fn<FieldsSceneHandle['setHover']>(),
     bookAt: vi.fn<FieldsSceneHandle['bookAt']>(() => null),
@@ -114,6 +118,54 @@ describe('FieldBooks3D: 가리키는 학문의 책을 캔버스에 그린다', (
     expect(host.contains(container.querySelector('.fbooks3d__books'))).toBe(false)
   })
 
+  it('책의 크기는 서가의 가운데 책이 보이는 크기다: 앞으로 나와 16° 돈 가운데 책의 윤곽 높이(책등 쪽 모서리)에 맞춘다 (2026-12-08 4차 → 8차)', () => {
+    const shelfScreen = document.createElement('div')
+    shelfScreen.className = 'screen--shelf'
+    const shelf = document.createElement('div')
+    shelf.className = 'shelf'
+    shelf.style.setProperty('--book-h', '500px')
+    shelfScreen.append(shelf)
+    document.body.append(shelfScreen)
+    const fake = fakeScene()
+    render(<FieldBooks3D field={philosophy} active onFail={vi.fn()} onOpenBook={vi.fn()} createScene={fake.create} />)
+    const stage = fake.scene.setStage.mock.calls.at(-1)?.[0] as { book?: number }
+    // 서가 책들의 가운데 값 비율로 잰 가운데 책의 윤곽(`currentSilhouette`, 쉬는 자세 16°): 앞표지 면만의 배율보다 크다(8차 편집자 "또 작아졌네요")
+    const mid = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]
+    const look = currentSilhouette({
+      coverWidth: 500 * mid(allBooks.map((b) => b.coverAspect)),
+      spineWidth: 500 * mid(allBooks.map((b) => b.spineAspect)),
+      bookHeight: 500,
+      yaw: CURRENT_REST.yaw,
+    })
+    expect(stage.book).toBeCloseTo(look.bottom - look.top, 1)
+    expect(stage.book!).toBeGreaterThan((500 * PERSPECTIVE) / (PERSPECTIVE - CURRENT_POP) + 10)
+    shelfScreen.remove()
+  })
+
+  it('첫 책이 놓이는 왼쪽 끝(분류 화면 `.fields`의 왼쪽에서 잰 px)을 --fbook-start로 넣는다: 제목 띠가 거기서 잘린다. 사라지면 지운다 (2026-12-08 3차)', () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const left = this.classList.contains('fbooks3d') ? 330 : 0
+      return { left, top: 0, right: left + WIDTH, bottom: HEIGHT, width: WIDTH, height: HEIGHT, x: left, y: 0, toJSON: () => ({}) } as DOMRect
+    })
+    const fieldsRoot = document.createElement('div')
+    fieldsRoot.className = 'fields'
+    document.body.append(fieldsRoot)
+    const fake = fakeScene()
+    const view = render(<FieldBooks3D field={philosophy} active onFail={vi.fn()} onOpenBook={vi.fn()} createScene={fake.create} />, {
+      container: fieldsRoot.appendChild(document.createElement('div')),
+    })
+    const expected = 330 + FIELDS_LAYOUT.margin * fieldsView({ width: WIDTH, height: HEIGHT }).pxPerUnit
+    expect(parseFloat(fieldsRoot.style.getPropertyValue('--fbook-start'))).toBeCloseTo(expected, 0)
+    // 책이 옅어지며 사라지는 선(책 자리의 왼쪽 끝 = 캔버스 마스크의 시작)과 그 폭: 제목 띠도 같은 선에서 같은 폭으로 옅어진다(2026-12-08 6차)
+    expect(fieldsRoot.style.getPropertyValue('--fbook-edge')).toBe('330.0px')
+    expect(parseFloat(fieldsRoot.style.getPropertyValue('--fbook-fade'))).toBeCloseTo(edgeFadeWidth(fieldsView({ width: WIDTH, height: HEIGHT })), 1)
+    view.unmount()
+    expect(fieldsRoot.style.getPropertyValue('--fbook-start')).toBe('')
+    expect(fieldsRoot.style.getPropertyValue('--fbook-edge')).toBe('')
+    expect(fieldsRoot.style.getPropertyValue('--fbook-fade')).toBe('')
+    fieldsRoot.remove()
+  })
+
   it('가리키는 학문이 바뀌면 그 학문의 책들이 장면에 전해진다', () => {
     const { scene, show } = setup()
     expect(scene.setField).toHaveBeenLastCalledWith({ key: '철학', books: fieldBooks(philosophy) })
@@ -130,6 +182,15 @@ describe('FieldBooks3D: 가리키는 학문의 책을 캔버스에 그린다', (
     const calls = scene.setField.mock.calls.length
     show({})
     expect(scene.setField).toHaveBeenCalledTimes(calls)
+  })
+
+  it('서가로 보기로 떠나는 동안(leaving)에는 보이던 책을 서랍으로 들여보낸다: 한 번만 (2026-12-08)', () => {
+    const { scene, show } = setup()
+    expect(scene.leave).not.toHaveBeenCalled()
+    show({ leaving: true })
+    expect(scene.leave).toHaveBeenCalledTimes(1)
+    show({ leaving: true })
+    expect(scene.leave).toHaveBeenCalledTimes(1)
   })
 
   it('화면을 떠나면 멈추고, 돌아오면 다시 시작한다(장면은 그대로 쓴다)', () => {
@@ -250,6 +311,43 @@ describe('FieldBooks3D: 책 줄을 끌어서 넘긴다 (S13)', () => {
     expect(area).not.toHaveAttribute('data-dragging')
   })
 
+  it('줄의 자리를 부모에게 알린다(onScroll): 지금 자리·멈출 자리·첫 책 왼쪽에서 빨간 선까지(px). 제목 띠가 따라간다 (2026-12-08 5차)', () => {
+    const onScroll = vi.fn()
+    const { settle, down, move, up } = setup({ onScroll })
+    settle(ROW_6)
+    const focus = (FIELDS_LAYOUT.focus - FIELDS_LAYOUT.margin) * fieldsView({ width: WIDTH, height: HEIGHT }).pxPerUnit
+    expect(onScroll).toHaveBeenLastCalledWith({ pos: 0, stops: ROW_6.stops, focus: expect.closeTo(focus, 1) })
+    down(500, 300)
+    move(400, 300)
+    expect(onScroll).toHaveBeenLastCalledWith({ pos: 100, stops: ROW_6.stops, focus: expect.closeTo(focus, 1) })
+    up(400, 300)
+  })
+
+  it('맨 앞의 책(제목이 먹색인 책)은 멈출 자리가 지금 자리에서 가장 가까운 책이다: 빨간 선에 가장 가까운 책 (2026-12-08 5차)', () => {
+    const onPoint = vi.fn()
+    const { settle, down, move, up } = setup({ onPoint })
+    settle(ROW_6)
+    down(500, 300)
+    move(350, 300) // 150: 224(둘째 책)에 더 가깝다
+    expect(onPoint).toHaveBeenLastCalledWith({ lead: 1, hover: null })
+    move(400, 300) // 100: 0(첫 책)에 더 가깝다
+    expect(onPoint).toHaveBeenLastCalledWith({ lead: 0, hover: null })
+    up(400, 300)
+  })
+
+  it('고른 책의 멈출 자리로 줄을 옮긴다(seek: 책 아래의 권수 다이얼이 쓴다. 2026-12-08 5차)', () => {
+    vi.useFakeTimers()
+    const seek: { current: ((i: number) => void) | null } = { current: null }
+    const { settle, lastScroll } = setup({ seek })
+    settle(ROW_6)
+    act(() => seek.current?.(3))
+    settleMotion(1500)
+    expect(lastScroll()).toBe(672)
+    act(() => seek.current?.(0))
+    settleMotion(1500)
+    expect(lastScroll()).toBe(0)
+  })
+
   it('세 권 이하는 고정이다: 끌어도 움직이지 않고 잡는 커서도 아니다', () => {
     const { scene, settle, area, down, move, up } = setup({ field: fields[2] })
     settle(ROW_FIXED)
@@ -323,6 +421,45 @@ describe('FieldBooks3D: 책 줄을 끌어서 넘긴다 (S13)', () => {
     expect(lastScroll()).toBe(ROW_6.max)
     const all = scene.setScroll.mock.calls.map(([px]) => px)
     expect(Math.max(...all)).toBeLessThan(ROW_6.max + FIELDS_SCROLL.overscrollPx)
+  })
+
+  it('저자 화면으로 내려갈 때(rest) 서랍 입구에 걸린 맨 앞 책이 다 보이게 줄이 오른쪽으로 밀린다(2026-12-08)', () => {
+    vi.useFakeTimers()
+    const { settle, down, move, up, show, lastScroll } = setup()
+    settle(ROW_6)
+    down(600, 300)
+    move(500, 300) // 100px 넘겨 첫 책이 서랍 입구에 걸린 채로 둔다
+    act(() => void vi.advanceTimersByTime(300))
+    up(500, 300)
+    settleMotion()
+    expect(lastScroll()).toBe(100)
+    show({ rest: true })
+    settleMotion()
+    expect(lastScroll()).toBe(0)
+  })
+
+  it('끝까지 넘긴 줄도 내려갈 때 왼쪽에 걸린 책이 멈출 자리로 되돌아온다', () => {
+    vi.useFakeTimers()
+    const { settle, down, move, up, show, lastScroll } = setup()
+    settle(ROW_6)
+    down(900, 300)
+    move(100, 300) // 끝(760) 너머까지
+    act(() => void vi.advanceTimersByTime(300))
+    up(100, 300)
+    settleMotion()
+    expect(lastScroll()).toBe(ROW_6.max)
+    show({ rest: true })
+    settleMotion()
+    expect(lastScroll()).toBe(672)
+  })
+
+  it('맨 앞 책이 다 보이면 내려가도 줄은 그대로다', () => {
+    vi.useFakeTimers()
+    const { scene, settle, show } = setup()
+    settle(ROW_6)
+    show({ rest: true })
+    settleMotion()
+    expect(scene.setScroll).not.toHaveBeenCalled()
   })
 
   it('흐르는 줄을 다시 잡으면 그 자리에서 멈춘다', () => {
@@ -739,6 +876,23 @@ describe('FieldBooks3D: 멈춘 책을 고른다 (S14)', () => {
     expect(area.dataset.over).toBe('')
   })
 
+  it('제목 띠가 가리킬 책을 부모에게 알린다(onPoint): 포인터를 올린 책, 그리고 줄을 넘기면 맨 앞에 보이는 책 (2026-12-08 2차)', () => {
+    const onPoint = vi.fn()
+    const { scene, settle, area } = setup({ onPoint })
+    settle(ROW_6)
+    scene.bookAt.mockImplementation((x) => (x > 250 && x < 450 ? 1 : null))
+    fireEvent.pointerMove(area, { clientX: 300, clientY: 380, pointerId: 1, pointerType: 'mouse' })
+    expect(onPoint).toHaveBeenLastCalledWith({ lead: 0, hover: 1 })
+    fireEvent.pointerMove(area, { clientX: 600, clientY: 380, pointerId: 1, pointerType: 'mouse' })
+    expect(onPoint).toHaveBeenLastCalledWith({ lead: 0, hover: null })
+    // 한 권 넘기면 맨 앞에 보이는 책이 둘째 책이다
+    fireEvent.keyDown(window, { key: 'ArrowRight' })
+    expect(onPoint).toHaveBeenLastCalledWith({ lead: 1, hover: null })
+    const calls = onPoint.mock.calls.length
+    fireEvent.pointerMove(area, { clientX: 600, clientY: 381, pointerId: 1, pointerType: 'mouse' })
+    expect(onPoint).toHaveBeenCalledTimes(calls) // 바뀌지 않았으면 다시 알리지 않는다
+  })
+
   it('마우스 포인터를 올린 책을 장면에 알린다(그 책이 살짝 돈다). 책 밖으로 나가면 거둔다', () => {
     const { scene, settle, area } = setup()
     settle(ROW_6)
@@ -1116,6 +1270,52 @@ describe('FieldBooks3D: 책 페이지를 닫으면 그 책이 날아서 제자�
 describe('Fields: 책 자리를 무엇으로 그릴지', () => {
   const covers = () => document.querySelector('.fcovers')
 
+  it('3D 책이면 책 아래(하단 줄 가운데)에 서가와 같은 권수 다이얼이 있다: 그 학문의 책마다 선, 누르면 그 책이 빨간 선으로 온다 (2026-12-08 5차)', async () => {
+    const { scene, create, settle, lastScroll } = fakeScene()
+    const props = { onFieldChange: () => {}, renderer: 'webgl' as const, active: true, createBooksScene: create }
+    render(<Fields currentField={4} {...props} />)
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1), { timeout: 5000 })
+    const dial = screen.getByRole('navigation', { name: '권 이동' })
+    expect(dial.closest('.fields__foot')).not.toBeNull()
+    expect(dial).toHaveClass('dial', 'fields__dial')
+    const books = fieldBooks(fields[4])
+    const ticks = within(dial).getAllByRole('button')
+    expect(ticks).toHaveLength(books.length)
+    expect(ticks[0]).toHaveAttribute('aria-current', 'true')
+    settle(ROW_6)
+    fireEvent.click(ticks[3])
+    await waitFor(() => expect(lastScroll()).toBe(ROW_6.stops[3]), { timeout: 3000 })
+    await waitFor(() => expect(within(dial).getAllByRole('button')[3]).toHaveAttribute('aria-current', 'true'))
+    expect(scene.setScroll).toHaveBeenCalled()
+  })
+
+  it('위의 제목을 누르면 그 책이 빨간 선으로 오고(제목도 따라간다), 먹색 제목의 책을 App에 알린다: 바탕색 (2026-12-08 7차)', async () => {
+    const { create, settle, lastScroll } = fakeScene()
+    const onLead = vi.fn()
+    render(<Fields currentField={4} onFieldChange={() => {}} renderer="webgl" active createBooksScene={create} onLead={onLead} />)
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1), { timeout: 5000 })
+    const books = fieldBooks(fields[4])
+    await waitFor(() => expect(onLead).toHaveBeenLastCalledWith(books[0].no))
+    settle(ROW_6)
+    const titles = document.querySelectorAll<HTMLElement>('.ftitles__item')
+    expect(titles[2]).toHaveAttribute('data-go')
+    fireEvent.click(titles[2])
+    await waitFor(() => expect(lastScroll()).toBe(ROW_6.stops[2]), { timeout: 3000 })
+    await waitFor(() => expect(onLead).toHaveBeenLastCalledWith(books[2].no))
+  })
+
+  it('평면 표지에서는 제목이 눌리지 않고 먹색 제목의 책도 없다(바탕색 없음)', () => {
+    const onLead = vi.fn()
+    render(<Fields currentField={0} onFieldChange={() => {}} onLead={onLead} />)
+    expect(document.querySelector('.ftitles__item')).not.toHaveAttribute('data-go')
+    expect(onLead).not.toHaveBeenCalledWith(expect.any(Number))
+  })
+
+  it('평면 표지에는 권수 다이얼이 없다', () => {
+    render(<Fields currentField={0} onFieldChange={() => {}} />)
+    expect(screen.queryByRole('navigation', { name: '권 이동' })).toBeNull()
+  })
+
   it('WebGL을 쓰지 않으면(기본) 표지 그림을 나란히 보인다', () => {
     const { create } = fakeScene()
     render(<Fields currentField={0} onFieldChange={() => {}} createBooksScene={create} />)
@@ -1142,11 +1342,14 @@ describe('Fields: 책 자리를 무엇으로 그릴지', () => {
     const buttons = within(screen.getByRole('list', { name: '생명과학의 책' })).getAllByRole('button')
     expect(buttons).toHaveLength(count)
 
-    // Tab 순서: 다이얼의 지금 학문 → 그 학문의 책들
+    // Tab 순서: 다이얼의 지금 학문 → 그 학문의 책들 → 왼쪽 아래의 `서가로 보기`(2026-12-08) → 책 아래 권수 다이얼의 지금 책(5차)
     const tabbable = Array.from(document.querySelectorAll<HTMLElement>('.fields button')).filter((b) => b.tabIndex === 0)
     expect(tabbable[0]).toHaveAccessibleName('생명과학, 6권')
     expect(tabbable.slice(1, 1 + count)).toEqual(buttons)
-    expect(tabbable).toHaveLength(1 + count)
+    expect(tabbable[1 + count]).toHaveAccessibleName('서가로 보기')
+    const first = fieldBooks(fields[4])[0]
+    expect(tabbable[2 + count]).toHaveAccessibleName(`${first.no}권 ${first.title}`)
+    expect(tabbable).toHaveLength(3 + count)
 
     settle(ROW_6)
     scene.bookAt.mockReturnValue(3)

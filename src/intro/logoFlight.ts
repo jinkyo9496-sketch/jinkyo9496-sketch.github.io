@@ -12,6 +12,29 @@ export interface LogoBox {
   width: number
 }
 
+/**
+ * 주크박스가 로고 묶음을 왼쪽 위로 옮기고 줄였을 때(`jukebox.ts`. 2026-12-07): 묶음의 왼쪽 위가 가는 자리(`x`·`y`, 화면 틀 안)와
+ * 줄이는 비율(기준점은 묶음의 왼쪽 위)
+ */
+export interface LockupMove {
+  x: number
+  y: number
+  scale: number
+}
+
+/**
+ * 그렇게 옮긴 묶음(`lockup`: 옮기기 전의 자리) 안에서 `box`가 실제로 보이는 자리. 큰 로고가 헤더로 날아갈 때 여기서 출발한다
+ * (배치의 자리 `offset*`에는 옮긴 것이 들어 있지 않다). 옮기지 않았으면(null) 받은 그대로
+ */
+export function movedLogoBox(box: LogoBox, lockup: Pick<LogoBox, 'left' | 'top'>, move: LockupMove | null): LogoBox {
+  if (!move) return box
+  return {
+    left: move.x + (box.left - lockup.left) * move.scale,
+    top: move.y + (box.top - lockup.top) * move.scale,
+    width: box.width * move.scale,
+  }
+}
+
 export interface LogoFlight {
   /** 헤더 로고의 왼쪽 위를 큰 로고의 왼쪽 위로 옮기는 양(px) */
   dx: number

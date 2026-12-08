@@ -22,6 +22,9 @@ export const aladinUrl = (b: Pick<Book, 'aladinItemId' | 'title'>) =>
     ? `https://www.aladin.co.kr/shop/wproduct.aspx?ItemId=${b.aladinItemId}`
     : `https://www.aladin.co.kr/search/wsearchresult.aspx?SearchTarget=Book&SearchWord=${encodeURIComponent(`서가명강 ${b.title}`)}`
 
+/** 화면에 적는 권 번호: `No.` 없이 숫자만, 한 자리 수는 두 자리로(1 → 01). 2026-12-04 편집자 요청 */
+export const volumeNo = (no: number): string => String(no).padStart(2, '0')
+
 function book(
   no: number,
   title: string,

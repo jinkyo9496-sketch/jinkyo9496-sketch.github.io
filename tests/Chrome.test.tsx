@@ -134,12 +134,17 @@ describe('Bottom bar', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
-  it('has only the dial: no bracket button ([ 학제별 분류 ] was removed 2026-11-24)', () => {
+  it('has the dial and, at the left end, the plain text button 분류로 보기 (2026-12-08): no bracket button', () => {
     render(<App initial={AT_47} />)
     const buttons = within(bar()).getAllByRole('button')
-    expect(buttons).toHaveLength(books.length)
-    for (const button of buttons) expect(dial()).toContainElement(button)
+    expect(buttons).toHaveLength(books.length + 1)
+    const view = within(bar()).getByRole('button', { name: '분류로 보기' })
+    expect(view).toHaveClass('viewtoggle')
+    // 대괄호로 묶지 않는다
+    expect(view.textContent).toBe('분류로 보기')
+    for (const button of buttons.filter((b) => b !== view)) expect(dial()).toContainElement(button)
     expect(screen.queryByRole('button', { name: '학제별 분류' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '서가로 보기' })).toBeNull()
   })
 
   it('follows the shelf when the book changes another way', () => {

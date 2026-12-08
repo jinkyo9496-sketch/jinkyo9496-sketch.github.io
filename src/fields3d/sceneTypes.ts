@@ -11,6 +11,8 @@ export interface FieldsStage {
   width: number
   height: number
   pixelRatio: number
+  /** 서가의 책 높이(CSS px). 알면 분류의 책도 그 높이로 그린다(`motion.ts`의 `fieldsView`. 2026-12-08). 모르면 세 권 반 */
+  book?: number
   /**
    * 캔버스의 크기와 그 안에서 책 자리가 놓인 자리. 캔버스는 화면 전체를 덮는다: 날아가는 책이 책 자리 밖(책 페이지의 자리)까지
    * 간다. 적지 않으면 캔버스가 책 자리와 같다
@@ -80,6 +82,11 @@ export interface FieldsSceneHandle {
   setField(field: SceneField): void
   /** 분류 화면이 보이는가. true가 되면 지금 학문의 책이 처음부터 등장하고, false인 동안에는 그리지 않는다 */
   setActive(active: boolean): void
+  /**
+   * 분류 보기를 떠난다(`서가로 보기`. 2026-12-08): 보이던 책이 학문을 바꿀 때처럼 왼쪽으로 모여 서랍으로 들어가고 아무것도
+   * 나오지 않는다. 그 뒤 `setActive(false)`가 온다. 선택
+   */
+  leave?(): void
   /**
    * 줄을 왼쪽으로 민 길이(CSS px). 범위는 0 ~ `FieldsRow.max`이고, 끝에서 저항하는 동안에는 양 끝을
    * `scroll.ts`의 `overscrollPx`까지 넘을 수 있다(그 밖은 자른다). 책이 다 돈 뒤에만 듣는다

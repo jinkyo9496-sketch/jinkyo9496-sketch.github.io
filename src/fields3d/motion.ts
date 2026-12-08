@@ -64,8 +64,16 @@ export const FIELDS_LAYOUT = {
   gap: 0.2,
   /** 첫 책 왼쪽(다이얼 쪽)과 마지막 책 오른쪽의 여백. 책 자리의 왼쪽 끝이 다이얼 글자 바로 옆이라 좁게 둔다 */
   margin: 0.13,
+  /**
+   * "빨간 선"(2026-12-08 5차 편집자가 화면 캡처에 그은 선): 책 자리의 왼쪽 끝에서 이만큼(책 높이 단위) 오른쪽. 그 선에 있는 책의
+   * 제목이 띠에서 이 선의 가운데에 오고(`Fields`), 줄은 마지막 책의 가운데가 이 선에 올 때까지 넘어간다(`scrollRange`).
+   * 캡처(1918px 창, 책 높이 630px)에서 잰 값: 책 자리 왼쪽 557px, 선 1045px → (1045 − 557) ÷ 630 ≈ 0.77
+   */
+  focus: 0.77,
   /** 등장할 때 선 책등 사이의 틈(책등 폭 0.07~0.11의 절반쯤). 벌어짐 단계에서 표지 간격까지 더 벌어진다 */
   enterGap: 0.06,
+  /** 서가의 책 높이를 받아 그 크기로 그릴 때(2026-12-08) 책 자리의 높이가 책 높이의 적어도 이만큼이게 줄인다 */
+  bookFit: 1,
   /** 화면 세로에 들어와야 하는 높이: 아주 넓은 화면에서도 책(1)과 그 아래 그림자·포커스 링이 잘리지 않게 */
   minViewHeight: 1.3,
   /**
@@ -261,11 +269,14 @@ export interface FieldsView {
  * 책 자리의 크기에서 카메라를 정한다: 표지 면에서 화면 폭에 정확히 세 권 반
  * (왼쪽 여백 + 세 권과 그 사이 여백 + 네 번째 책의 반)이 들어오게 거리를 맞춘다. 카메라는 줄의 가운데 높이에서 정면으로 본다.
  */
-export function fieldsView({ width, height }: { width: number; height: number }): FieldsView {
+export function fieldsView({ width, height, book }: { width: number; height: number; book?: number }): FieldsView {
   const L = FIELDS_LAYOUT
   const aspect = width / Math.max(1, height)
   const forBooks = L.margin + L.visibleBooks * L.coverWidth + Math.floor(L.visibleBooks) * L.gap
-  const visibleWidth = Math.max(forBooks, L.minViewHeight * aspect)
+  // 서가의 책 높이(px)를 알면 그 크기로 그린다(2026-12-08 편집자 "서가의 책 크기에 맞춰"): 한 화면의 권수는 책 자리의 폭이 정한다.
+  // 캔버스는 화면 전체를 덮으므로 그림자가 책 자리 밖으로 나가도 잘리지 않는다. 모르면 전처럼 세 권 반
+  const bookPx = book && book > 0 ? Math.min(book, height / L.bookFit) : 0
+  const visibleWidth = bookPx > 0 ? width / bookPx : Math.max(forBooks, L.minViewHeight * aspect)
   const distance = visibleWidth / (2 * aspect * Math.tan(radians(FIELDS_CAMERA.fovYDeg) / 2))
   return {
     width,
@@ -312,26 +323,24 @@ export function facingBookAt(plan: RowPlan, sizes: readonly BookSize[], point: {
 }
 
 /**
- * 가로로 끌어 넘길 수 있는 길이(책 높이 단위): 마지막 책과 오른쪽 여백이 화면에 들어올 때까지.
- * 세 권 이하는 0(고정).
+ * 가로로 끌어 넘길 수 있는 길이(책 높이 단위): 마지막 책의 가운데가 빨간 선(`FIELDS_LAYOUT.focus`)에 올 때까지. 오른쪽에 책이
+ * 더 없어도 거기까지는 당겨지고 그 이상은 넘어가지 않는다(2026-12-08 5차 편집자 요청. 전에는 마지막 책과 오른쪽 여백이 화면에
+ * 들어올 때까지였고 세 권 이하는 고정이었다). 한 권뿐이면 0. view는 쓰지 않는다(부르는 쪽의 모양을 두려고 남겨 둔다).
  */
-export function scrollRange(sizes: readonly BookSize[], view: FieldsView) {
+export function scrollRange(sizes: readonly BookSize[], _view?: FieldsView) {
   if (sizes.length === 0) return 0
   const plan = rowPlan(sizes)
-  const last = sizes.length - 1
-  const end = plan.facing[last] + sizes[last].width / 2 + FIELDS_LAYOUT.margin
-  return Math.max(0, end - view.visibleWidth)
+  return Math.max(0, plan.facing[sizes.length - 1] - FIELDS_LAYOUT.focus)
 }
 
 /**
- * 책마다 멈출 자리(책 높이 단위): 그 책이 첫 책의 자리(왼쪽 여백 바로 뒤)에 오는 스크롤. 범위를 넘으면 끝이다.
- * ←/→로 한 권씩 넘길 때 쓴다(`scroll.ts`의 `stepTarget`). 세 권 이하는 모두 0.
+ * 책마다 멈출 자리(책 높이 단위): 그 책의 가운데가 빨간 선에 오는 스크롤(2026-12-08 5차). 0보다 앞이면 0(첫 책), 끝은 범위.
+ * ←/→·책 아래의 권수 다이얼로 한 권씩 갈 때(`scroll.ts`의 `stepTarget`)와 제목 띠가 따라갈 기준점(`Fields`)으로 쓴다.
  */
-export function scrollStops(sizes: readonly BookSize[], view: FieldsView) {
+export function scrollStops(sizes: readonly BookSize[], view?: FieldsView) {
   const plan = rowPlan(sizes)
   const max = scrollRange(sizes, view)
-  const leftOf = (i: number) => plan.facing[i] - sizes[i].width / 2
-  return sizes.map((_, i) => Math.min(max, Math.max(0, leftOf(i) - leftOf(0))))
+  return sizes.map((_, i) => Math.min(max, Math.max(0, plan.facing[i] - FIELDS_LAYOUT.focus)))
 }
 
 /**
@@ -465,6 +474,18 @@ export function requestItem<T extends { key: string }>(d: Direction<T>, item: T,
     current: null,
     leaving: d.leaving ?? (d.current ? { item: d.current.item, at: d.current.at, out: 0 } : null),
     pending: { item, wait },
+  }
+}
+
+/**
+ * 분류 보기를 떠난다(`서가로 보기`. 2026-12-08): 보이던 책은 학문을 바꿀 때처럼 서랍으로 들어가기 시작하고,
+ * 그 뒤에는 아무것도 나오지 않는다(기다리던 학문도 버린다)
+ */
+export function dismissItem<T extends { key: string }>(d: Direction<T>): Direction<T> {
+  return {
+    current: null,
+    leaving: d.leaving ?? (d.current ? { item: d.current.item, at: d.current.at, out: 0 } : null),
+    pending: null,
   }
 }
 

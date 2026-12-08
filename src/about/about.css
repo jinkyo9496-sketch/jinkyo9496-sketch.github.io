@@ -1,0 +1,318 @@
+/*
+ * 사이트 소개(2026-12-08 편집자 요청): 저자 칸(authors.css) 바로 아래, 저자 화면에서는 화면 밖에 있다가
+ * 한 번 더 내리면(.screens[data-screen='about']) 화면이 --about-lift만큼 올라가며 드러난다. 높이도 그만큼이다.
+ * 바탕은 칠하지 않는다: 저자 화면과 같은 암전 바탕(--dusk) 위에 종이색 글자다.
+ * 움직임: 선 한 줄이 왼쪽에서 그어지고(--about-draw), 세 칸과 저작권 줄이 차례로 떠오른다.
+ */
+.about {
+  --about-ink: var(--shelf-paper);
+  --about-soft: var(--shelf-ink-faint);
+  /* 로고의 평소 색: 암전 바탕 위의 회색 */
+  --about-icon: var(--shelf-ink-2);
+  --about-draw: 900ms;
+  position: absolute;
+  top: calc(var(--authors-top, 0px) + var(--authors-h, 50vh) - var(--about-squeeze, 0px));
+  right: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  /* 낮은 창에서는 저자 칸을 줄인 만큼(--about-squeeze) 위로 넓힌다: authors/layout.ts의 ABOUT */
+  height: calc(var(--about-lift, 160px) + var(--about-squeeze, 0px));
+  padding: 0 var(--page-pad);
+  box-sizing: border-box;
+  overflow: hidden;
+  color: var(--about-ink);
+  touch-action: pinch-zoom;
+}
+
+/* 저자 화면 틀(.screen--authors)은 빈 자리가 누름을 받지 않게 pointer-events: none이고 그것이 물려 내려온다:
+   사이트 소개 화면에서는 링크가 눌리게 되살린다(저자 화면에서는 inert라 어차피 닿지 않는다) */
+.screens[data-screen='about'] .about {
+  pointer-events: auto;
+}
+
+/* 선: 화면의 폭(여백 안) 한 줄 */
+.about__rule {
+  flex: none;
+  height: 1px;
+  background: currentColor;
+  opacity: 0.55;
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 300ms var(--ease-shelf);
+}
+
+.screens[data-screen='about'] .about__rule {
+  transform: scaleX(1);
+  transition: transform var(--about-draw) var(--ease-shelf) 220ms;
+}
+
+.about__grid {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  /* 왼쪽 · 가운데(화면의 가운데에 온다) · 오른쪽(로고는 오른쪽 끝에 붙는다) */
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  column-gap: clamp(20px, 3vw, 56px);
+  align-content: center;
+  /* 밑선 맞춤(2026-12-08 편집자): 같은 행의 글자들은 아랫선(글줄)을 맞춘다.
+     1행 = 서가명강 로고·캐치프레이즈·Inquiries, 2행 = 첫 안내 문장·Tel., 3행 = 둘째 안내 문장 */
+  align-items: baseline;
+  padding: clamp(10px, 1.8vh, 22px) 0 clamp(6px, 1vh, 12px);
+}
+
+/* 왼쪽·가운데 칸은 틀만 남기고 그 안의 줄들이 격자의 행에 바로 놓인다(행끼리 밑선을 맞추려고) */
+.about__brand,
+.about__contact {
+  display: contents;
+}
+
+.about__name {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.about__brand > .about__note:nth-child(2) {
+  grid-column: 1;
+  grid-row: 2;
+}
+
+.about__brand > .about__note:nth-child(3) {
+  grid-column: 1;
+  grid-row: 3;
+}
+
+.about__contact > p:first-child {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.about__contact > p:last-child {
+  grid-column: 2;
+  grid-row: 2;
+}
+
+.about__social {
+  grid-column: 3;
+  grid-row: 1 / span 3;
+  align-self: start;
+}
+
+/* 줄들이 차례로 떠오른다: 선이 반쯤 그어졌을 때부터 */
+.about__name,
+.about__note,
+.about__contact > p,
+.about__social,
+.about__copyright {
+  opacity: 0;
+  translate: 0 10px;
+  transition:
+    opacity 240ms linear,
+    translate 240ms var(--ease-shelf);
+}
+
+.screens[data-screen='about'] .about__name,
+.screens[data-screen='about'] .about__note,
+.screens[data-screen='about'] .about__contact > p,
+.screens[data-screen='about'] .about__social,
+.screens[data-screen='about'] .about__copyright {
+  opacity: 1;
+  translate: 0 0;
+  transition:
+    opacity 520ms linear var(--about-delay, 520ms),
+    translate 680ms var(--ease-shelf) var(--about-delay, 520ms);
+}
+
+.about__contact > p {
+  --about-delay: 600ms;
+}
+
+.about__social {
+  --about-delay: 680ms;
+}
+
+.about__copyright {
+  --about-delay: 760ms;
+}
+
+.about__name {
+  display: flex;
+  flex-wrap: wrap;
+  /* 로고 그림의 아랫선 = 캐치프레이즈의 글줄 = 이 행의 밑선 */
+  align-items: baseline;
+  column-gap: 10px;
+  margin: 0;
+  font-size: clamp(18px, 1.6vw, 24px);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+/* 서가명강 로고(어두운 바탕용 흰 글자, public/logo-paper.png) */
+.about__logo {
+  display: block;
+  width: auto;
+  height: clamp(22px, 1.9vw, 30px);
+}
+
+/* 로고 오른쪽의 작은 캐치프레이즈(로고의 아랫선에 맞춘다). 강조점이 올라갈 자리를 위에 둔다 */
+.about__catch {
+  padding-top: 0.6em;
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0;
+  line-height: 1.2;
+  color: var(--about-soft);
+}
+
+/* 서·가·명·강: 웰컴 화면의 캐치프레이즈처럼 글자 위에 점(intro.css의 .intro__dot와 같은 모양, 움직임 없이).
+   색은 캐치프레이즈와 같은 회색이고 굵기로만 드러난다 */
+.about__dot {
+  position: relative;
+  font-weight: 700;
+}
+
+.about__dot::before {
+  content: '•';
+  content: '•' / '';
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  margin-bottom: -0.34em;
+  font-size: 0.62em;
+  font-weight: 700;
+  line-height: 1;
+  translate: -50% 0;
+}
+
+.about__name + .about__note {
+  margin-top: 8px;
+}
+
+/* 안내 문장과 문의 값: Inquiries·Tel.처럼 회색이 든 글자(흰색이 너무 빠져 보여 2026-12-08 편집자 요청) */
+.about__note {
+  margin: 0;
+  font-size: clamp(12px, 0.95vw, 14px);
+  line-height: 1.5;
+  word-break: keep-all;
+  color: var(--about-soft);
+}
+
+.about__contact > p {
+  margin: 0;
+  font-size: clamp(12px, 0.95vw, 14px);
+  line-height: 1.5;
+}
+
+/* 메일·전화는 글자일 뿐이다: 누르지도, 포인터에 반응하지도 않는다(2026-12-08 편집자) */
+.about__value {
+  color: var(--about-soft);
+}
+
+/* 문의 줄 전체(이름표 포함) 커서가 바뀌지 않는다 */
+.about__contact > p {
+  cursor: default;
+}
+
+/* Inquiries·Tel.: 도서명·소속과 같은 아스타 산스의 작은 이름표 */
+.about__key {
+  display: inline-block;
+  min-width: 5.6em;
+  font-family: 'Asta Sans', 'Pretendard', sans-serif;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--about-soft);
+}
+
+/* 로고 셋: 평소 회색, 마우스를 대면 흰색(종이색). 처음에는 편집자 요청대로 먹색이었으나 암전 바탕(--dusk)에서
+   로고가 사라져(대비 약 1.3:1) 2026-12-08 편집자가 흰색으로 바꿨다 */
+.about__social {
+  display: flex;
+  align-items: center;
+  justify-self: end;
+  gap: 6px;
+}
+
+.about__social > a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  margin-top: -12px;
+  color: var(--about-icon);
+  transition: color 160ms linear;
+}
+
+.about__social > a:hover,
+.about__social > a:focus-visible {
+  color: var(--shelf-paper);
+}
+
+.about__social > a:focus-visible {
+  outline: 1px solid var(--about-ink);
+  outline-offset: -4px;
+}
+
+.about__mark {
+  display: block;
+}
+
+.about__copyright {
+  flex: none;
+  margin: 0;
+  padding-bottom: clamp(10px, 1.6vh, 16px);
+  font-family: 'Asta Sans', 'Pretendard', sans-serif;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--about-soft);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .about__rule,
+  .about__name,
+  .about__note,
+  .about__contact > p,
+  .about__social,
+  .about__copyright {
+    transition-duration: 0ms !important;
+    transition-delay: 0ms !important;
+  }
+}
+
+/* 좁은 화면: 왼쪽 칸은 한 줄을 다 쓰고, 그 아래에 문의와 로고가 나란히 */
+@media (max-width: 760px) {
+  .about__grid {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 0;
+    column-gap: 12px;
+  }
+
+  .about__name,
+  .about__brand > .about__note:nth-child(2),
+  .about__brand > .about__note:nth-child(3) {
+    grid-column: 1 / -1;
+  }
+
+  .about__contact > p:first-child {
+    grid-column: 1;
+    grid-row: 4;
+    margin-top: 6px;
+  }
+
+  .about__contact > p:last-child {
+    grid-column: 1;
+    grid-row: 5;
+  }
+
+  .about__social {
+    grid-column: 2;
+    grid-row: 4 / span 2;
+    align-self: center;
+  }
+
+  .about__key {
+    min-width: 0;
+    margin-right: 6px;
+  }
+}

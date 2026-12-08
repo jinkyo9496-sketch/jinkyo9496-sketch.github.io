@@ -1,4 +1,4 @@
-import type { MouseEvent } from 'react'
+import type { CSSProperties, MouseEvent } from 'react'
 import type { TextTone } from '../data/colorMath'
 import { LOGO_ALT, logoSrc, type LogoSources } from './logoSrc'
 
@@ -10,6 +10,12 @@ interface Props {
   mono?: boolean
   /** 주어지면 보통의 클릭은 페이지를 새로 받지 않고 이것을 부른다(첫 화면으로). 새 탭 열기 등은 그대로 둔다 */
   onHome?: () => void
+  /**
+   * 로고의 '명'만 덮는 색 면(웰컴의 주크박스. 2026-12-07): '명'의 획만 남긴 마스크 그림과 원래의 하늘색(`intro/myeongMask.ts`).
+   * 웰컴을 떠나 큰 로고 자리에서 헤더로 날아가는 동안에만 보인다: 큰 로고에 입혀 있던 권별 색에서 원래 색으로 돌아간다
+   * (`intro.css`의 "헤더 로고의 '명'"). 주지 않으면 없다
+   */
+  myeong?: { mask: string; sky: string } | null
 }
 
 const TONES: readonly TextTone[] = ['ink', 'paper']
@@ -26,7 +32,7 @@ function variantsOf(src: LogoSources): { key: string; src: string }[] {
  * 로고가 한 벌이면 모두 겹쳐 두고 보이는 것만 바꾼다(바탕색 전환과 함께 스며든다. `chrome.css`).
  * 이름(alt)은 보이는 그림에만 준다.
  */
-export function Logo({ src = logoSrc, tone = 'ink', mono = false, onHome }: Props) {
+export function Logo({ src = logoSrc, tone = 'ink', mono = false, onHome, myeong }: Props) {
   const pair = src !== null && typeof src !== 'string' ? src : null
   const show = mono && pair?.mono ? `${tone}-mono` : tone
   const onClick = (e: MouseEvent<HTMLAnchorElement>) => {
@@ -48,6 +54,13 @@ export function Logo({ src = logoSrc, tone = 'ink', mono = false, onHome }: Prop
               aria-hidden={v.key === show ? undefined : true}
             />
           ))}
+          {myeong && (
+            <span
+              className="logo__myeong"
+              aria-hidden="true"
+              style={{ '--myeong-mask': `url("${myeong.mask}")`, '--myeong-sky': myeong.sky } as CSSProperties}
+            />
+          )}
         </span>
       ) : typeof src === 'string' ? (
         <img className="logo__img" src={src} alt={LOGO_ALT} />

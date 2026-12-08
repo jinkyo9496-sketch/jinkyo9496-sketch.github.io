@@ -1,16 +1,22 @@
 import { fieldIndexOfBook, fields } from '../data/fields'
 import { FIELDS_FLIGHT, flightTotalMs, returnTotalMs } from '../fields3d/motion'
-import { deckSize, stepQuote } from '../quotes/deck'
+import { JUKEBOX_FLIGHT, jukeboxFlightMs } from '../shelf3d/jukeboxMotion'
 import { stepIndex } from '../shelf/useShelfNavigation'
 
 /**
- * 화면 다섯, 위에서부터: 인트로(웰컴), 신간 소개(`feature`), 서가, 학제별 분류(`fields`), 문장 카드(`quotes`. 2026-11-27).
+ * 화면 여섯: 인트로(웰컴), 신간 소개(`feature`), 서가, 저자(`authors`. 2026-12-04), 사이트 소개(`about`. 2026-12-08),
+ * 그리고 서가 화면의 다른 보기인 학제별 분류(`fields`. 2026-12-08부터 "분류로 보기").
  * 신간 소개는 웰컴과 같은 자리에서 내용만 바뀌는 화면이다(2026-11-24): 화면이 밀려 올라가지 않고, 아래에 비치는 서가의
- * 책 머리도 그대로다. 세로로 쌓여 움직이는 것은 웰컴 자리 / 서가 / 학제별 분류 / 문장 카드 넷이다(`index.css`의 `.screens`).
- * 문장 카드(`quotes`, 2026-11-27)는 학제별 분류 아래의 맨 아래 화면이다: 책에서 뽑은 문장을 단어 카드처럼 한 장씩 넘겨 본다.
- * 분류 화면에 그 머리가 비치지 않는다(2026-11-27 2차): 온전히 한 화면 아래에 있다.
+ * 책 머리도 그대로다. 세로로 쌓여 움직이는 것은 웰컴 자리 / 서가 / 저자 셋이다(`index.css`의 `.screens`).
+ * 학제별 분류(`fields`)는 서가와 같은 자리에 겹쳐 놓인다(2026-12-08 편집자 요청): 서가 화면 왼쪽 아래의 `분류로 보기`로
+ * 들어가고 같은 자리의 `서가로 보기`로 나온다. 화면이 밀려 올라가지 않고 서가의 줄이 빠진 자리에 다이얼과 책이 들어선다.
+ * 사이트 소개(`about`, 2026-12-08 편집자 요청)는 맨 아래 화면이다: 저자 화면에서 한 번 더 내리면 '듣는 서가명강'이 헤더
+ * 바로 아래까지 올라가고, 그 아래에 선 한 줄과 사이트 소개(ABOUT·CONTACT·저작권)가 나온다(`about/`). 저자 자리 안에 놓여
+ * 따로 칸을 차지하지 않는다. 전에 이 자리에 있던 문장 카드(`quotes`, 2026-11-27)는 이때 없앴다.
+ * 저자(`authors`, 2026-12-04)는 서가 아래다: 서가에서 아래로 가면 화면이 절반쯤만 올라가 책의 아래쪽이 남고,
+ * 그 아래에 저자 사진이 천천히 흐른다(`authors/`).
  */
-export const SCREENS = ['intro', 'feature', 'shelf', 'fields', 'quotes'] as const
+export const SCREENS = ['intro', 'feature', 'shelf', 'authors', 'fields', 'about'] as const
 export type Screen = (typeof SCREENS)[number]
 
 /** 웰컴 자리의 화면인가(인트로·신간 소개): 서가의 책이 전부 책등으로 줄을 서 있고 그 머리가 화면 아래에 비친다 */
@@ -28,42 +34,48 @@ export interface ScreenState {
   /**
    * 책 페이지를 어디서 열었는가. 'fields'면 학제별 분류 화면의 3D 책에서 열었다: 닫으면 서가가 아니라 분류 화면으로
    * 돌아간다(책 페이지 안에서 다른 권으로 넘겨도 남는다. 그때 다이얼은 지금 보던 책의 학문을 가리킨다).
-   * 'quotes'면 문장 카드 화면에서 열었다(`자세히 보기`): 닫으면 보던 문장 카드로 돌아간다(책 페이지 안에서
-   * 다른 권으로 넘겼어도. 보던 장은 그대로다).
+   * 'welcome'이면 웰컴의 주크박스에서 뽑힌 책을 눌러 열었다(2026-12-07 3차): 닫으면 서가가 아니라 인트로로 돌아간다
+   * (그 책이 앞표지 자리로 날아와 놓이고 주크박스가 이어진다. 다른 권으로 넘겼으면 보던 그 권이 돌아온다).
    * 서가에서 열었거나 주소로 들어왔으면 이 값을 두지 않는다.
    * 책 페이지가 열려 있는 동안에만 있다.
    */
-  from?: 'fields' | 'quotes'
+  from?: 'fields' | 'welcome'
   /**
    * 학제별 분류 화면의 글자 다이얼이 가리키는 학문(`data/fields.ts`의 index). 적지 않으면 0(철학).
    * 다른 화면에 있는 동안에도 남아 있다(돌아오면 보던 학문 그대로). 0일 때는 이 값을 두지 않는다.
    */
   field?: number
   /**
-   * 문장 카드 화면에서 지금 보는 장: 더미(`quotes/deck.ts`. 문장 전체가 한 더미다)에서 몇 번째인가. 적지 않으면 0(첫 장).
-   * 화면을 오가도(책 페이지에 다녀와도) 남는다. 가리키는 학문과는 상관없다(2026-11-27 2차). 0일 때는 이 값을 두지 않는다.
+   * 저자 화면·사이트 소개에 분류로 보기에서 내려왔는가(2026-12-08 편집자 요청: 다이얼의 끝 과학에서 아래로 가면 저자 화면).
+   * 'fields'면 화면 위에 남는 책이 서가의 책이 아니라 분류의 책이고, 저자 화면에서 위로 가면 분류 보기로 돌아간다.
+   * 저자 화면·사이트 소개에 있는 동안에만 있다.
    */
-  quote?: number
+  via?: 'fields'
 }
 
 /** 지금 가리키는 학문의 index(처음은 0 = 철학) */
 export const fieldOf = (state: ScreenState) => state.field ?? 0
 
-/** 문장 카드에서 지금 보는 장(처음은 0). 더미의 장수를 넘지 않는다 */
-export const quoteOf = (state: ScreenState) => Math.max(0, Math.min(deckSize() - 1, state.quote ?? 0))
+/** 저자 화면·사이트 소개에 분류로 보기에서 내려왔으면 'fields', 아니면 null */
+export const viaOf = (state: ScreenState): 'fields' | null =>
+  (state.screen === 'authors' || state.screen === 'about') && state.via === 'fields' ? 'fields' : null
 
 /** 책 페이지가 열려 있는가 */
 export const isBookView = (state: ScreenState) => state.screen === 'shelf' && state.view === 'book'
 
-/** 열려 있는 책 페이지를 닫으면 돌아갈 화면: 분류 화면에서 열었으면 'fields', 문장 카드에서 열었으면 'quotes', 아니면 'shelf' */
-export const bookOrigin = (state: ScreenState): 'shelf' | 'fields' | 'quotes' => (isBookView(state) && state.from ? state.from : 'shelf')
+/**
+ * 열려 있는 책 페이지를 닫으면 돌아갈 곳: 분류 화면에서 열었으면 'fields',
+ * 웰컴의 주크박스에서 열었으면 'welcome'(인트로 화면), 아니면 'shelf'
+ */
+export const bookOrigin = (state: ScreenState): 'shelf' | 'fields' | 'welcome' =>
+  isBookView(state) && state.from ? state.from : 'shelf'
 
 export type ScreenAction =
-  /** 휠. `over: 'dial'`은 학제별 분류의 글자 다이얼 위에서 굴렸다는 뜻이다(다른 화면에서는 보지 않는다) */
+  /** 휠. `over: 'dial'`은 학제별 분류의 다이얼 위에서 굴렸다는 뜻이다(다이얼 위 = 다이얼 한 칸, 밖 = 화면 이동. 2026-12-08 5차) */
   | { type: 'wheel'; direction: 'down' | 'up'; over?: 'dial' }
   | { type: 'key'; key: string }
   /** 세로로 쓸기. up = 손가락이 위로(내용이 올라온다) */
-  | { type: 'swipe'; direction: 'up' | 'down' }
+  | { type: 'swipe'; direction: 'up' | 'down'; over?: 'dial' }
   /** 책을 고른다(권수 다이얼, 책등, 타이틀 띠). 어느 화면에서든 서가의 그 책으로 간다 */
   | { type: 'goTo'; index: number }
   | { type: 'next' }
@@ -74,7 +86,7 @@ export type ScreenAction =
    */
   | { type: 'openShelf' }
   | { type: 'openIntro' }
-  /** 학제별 분류 화면으로(`[ 학제별 분류 ]`) */
+  /** 분류로 보기로(서가 화면 왼쪽 아래의 `분류로 보기`. 2026-12-08) */
   | { type: 'openFields' }
   /** 글자 다이얼에서 학문을 고른다(이름을 눌렀을 때). 화면은 그대로다 */
   | { type: 'goField'; index: number }
@@ -83,10 +95,11 @@ export type ScreenAction =
    * `from: 'fields'`는 학제별 분류 화면의 3D 책을 눌렀을 때: 닫으면 분류 화면으로 돌아온다(분류 화면에 있을 때만 받는다).
    * `menu: true`는 전체 메뉴의 책 목록에서 골랐을 때(2026-11-25): 그 책 페이지는 닫으면 늘 서가다. 분류 화면에서 연
    * 책 페이지가 열려 있었어도 연 곳(`from`)을 잊는다(같은 책을 골라도). 책 페이지 안의 평소 권 넘기기는 `from`을 그대로 둔다.
-   * `from: 'quotes'`는 문장 카드의 `자세히 보기`을 눌렀을 때: 닫으면 보던 문장 카드로 돌아온다(문장 카드 화면에 있을 때만 받는다)
+   * `from: 'welcome'`은 웰컴의 주크박스에서 뽑힌 책의 앞표지·도서명을 눌렀을 때(2026-12-07 3차): 닫으면 인트로로 돌아온다
+   * (인트로에 있을 때만 받는다)
    */
-  | { type: 'openBook'; index?: number; from?: 'fields' | 'quotes'; menu?: true }
-  /** 책 페이지를 닫고 연 곳으로(서가, 분류 화면에서 열었으면 분류 화면, 문장 카드에서 열었으면 문장 카드). 보던 책이 서가의 가운데 책이다 */
+  | { type: 'openBook'; index?: number; from?: 'fields' | 'welcome'; menu?: true }
+  /** 책 페이지를 닫고 연 곳으로(서가, 분류 화면에서 열었으면 분류 화면). 보던 책이 서가의 가운데 책이다 */
   | { type: 'closeBook' }
   /**
    * 전체 메뉴에서 화면을 골랐다(2026-11-25): 어디에 있든 그 화면으로 간다. 책 페이지가 열려 있으면 닫고 가며
@@ -119,32 +132,38 @@ export const BOOK_FLY_MS = flightTotalMs() + FIELDS_FLIGHT.handoffMs + 40
  * `FIELDS_RETURN`). 이 동안에는 분류 화면의 입력(다이얼·책·화면 이동)을 받지 않는다. 펼친 책이 덮이기를 기다렸다면 그만큼 더한다
  */
 export const BOOK_RETURN_MS = returnTotalMs() + 40
+/**
+ * 웰컴의 주크박스에서 연 책 페이지의 잠금 시간(ms. 2026-12-07 3차): 뽑힌 책이 들려 책 페이지의 자리로 날아가 닿고
+ * (`shelf3d/jukeboxMotion.ts`의 `JUKEBOX_FLIGHT`) 화면 틀이 책 페이지로 바뀔 때까지. 이 동안의 입력(Esc 포함)은 받지 않는다
+ */
+export const BOOK_WELCOME_FLY_MS = jukeboxFlightMs() + JUKEBOX_FLIGHT.restMs + 60
+/**
+ * 그 책 페이지를 닫고 책이 날아와 앞표지 자리에 놓일 때까지의 잠금 시간(ms). App이 `lock`으로 건다: 책 페이지의 글이 걷히기를
+ * (펼친 책이면 덮이기를) 기다렸다면 그만큼 더한다
+ */
+export const BOOK_WELCOME_RETURN_MS = jukeboxFlightMs() + 40
 
 /**
  * 글자 다이얼: 한 칸 돌린 뒤 다음 칸까지의 최소 간격(ms). 이 사이의 휠과 누르고 있는 키(자동 반복)는 버린다.
- * 다이얼이 한 칸 도는 시간(`fields.css`의 `--dial-turn` 650ms)보다 짧아, 연달아 굴리면 멈추지 않고 이어서 돈다.
+ * 다이얼이 한 칸 도는 시간(`fields.css`의 `--dial-turn` 520ms)보다 짧아, 연달아 굴리면 멈추지 않고 이어서 돈다.
  */
 export const FIELD_STEP_MS = 280
-
-/** 문장 카드: 키를 누르고 있을 때(자동 반복) 한 장 넘긴 뒤 다음 장까지의 최소 간격(ms). 넘어가는 전환(300ms)이 겹쳐 이어진다 */
-export const QUOTE_STEP_MS = 200
 
 const DOWN_KEYS = ['ArrowDown', 'PageDown']
 const UP_KEYS = ['ArrowUp', 'PageUp']
 
 /**
- * 화면·가운데 책·책 페이지를 바꾼 상태. 가리키던 학문과 문장 카드에서 보던 장은 그대로 따라간다.
+ * 화면·가운데 책·책 페이지를 바꾼 상태. 가리키던 학문은 그대로 따라간다.
  * 책 페이지를 어디서 열었는지(`from`)는 책 페이지가 열려 있는 동안만 남는다.
  */
 const at = (state: ScreenState, screen: Screen, index: number, book = false, from = book ? state.from : undefined): ScreenState => {
-  if (state.screen === screen && state.index === index && isBookView(state) === book && state.from === from) return state
+  if (state.screen === screen && state.index === index && isBookView(state) === book && state.from === from && !state.via) return state
   return {
     screen,
     index,
     ...(book && { view: 'book' as const }),
     ...(book && from && { from }),
     ...(state.field && { field: state.field }),
-    ...(state.quote && { quote: state.quote }),
   }
 }
 
@@ -154,7 +173,8 @@ const at = (state: ScreenState, screen: Screen, index: number, book = false, fro
  */
 const closed = (state: ScreenState): ScreenState => {
   const origin = bookOrigin(state)
-  const back = at(state, origin, state.index)
+  // 웰컴의 주크박스에서 열었으면 인트로로: 보던 권이 가운데 책으로 남는다(주크박스가 그 권에서 이어진다)
+  const back = at(state, origin === 'welcome' ? 'intro' : origin, state.index)
   const field = origin === 'fields' ? fieldIndexOfBook(state.index + 1) : null
   return field === null ? back : atField(back, field)
 }
@@ -165,14 +185,6 @@ const atField = (state: ScreenState, field: number): ScreenState => {
   if (to === fieldOf(state)) return state
   const { field: _, ...rest } = state
   return to ? { ...rest, field: to } : rest
-}
-
-/** 문장 카드에서 보는 장만 바꾼 상태(더미의 범위 안에서) */
-const atQuote = (state: ScreenState, quote: number): ScreenState => {
-  const to = Math.max(0, Math.min(deckSize() - 1, Math.trunc(quote)))
-  if (to === quoteOf(state)) return state
-  const { quote: _, ...rest } = state
-  return to ? { ...rest, quote: to } : rest
 }
 
 /** 위아래를 가리키는 입력(휠, ↑/↓·PageUp/PageDown, 세로 쓸기)의 방향. 그런 입력이 아니면 null */
@@ -192,19 +204,22 @@ export function verticalOf(action: ScreenAction): 'up' | 'down' | null {
 
 /**
  * 화면과 가운데 책의 다음 상태. 바뀌는 것이 없으면 받은 state를 그대로 돌려준다.
- * 규칙은 화면마다 따로 둔다(`introReducer`·`shelfReducer`·`fieldsReducer`, 책 페이지는 `bookReducer`).
+ * 규칙은 화면마다 따로 둔다(`introReducer`·`featureReducer`·`shelfReducer`·`authorsReducer`·`fieldsReducer`·`aboutReducer`, 책 페이지는 `bookReducer`).
  * - 어느 화면에서든: 책을 고르면(goTo, 번호가 있는 openBook) 서가의 그 책으로, openIntro·openShelf·openFields는 그 화면으로.
  *   화면을 오가도 가운데 책은 그대로다.
  * - 인트로: 아래(휠·↓·PageDown·Space·쓸기) = 신간 소개. 위는 없다.
  * - 신간 소개: 아래 = 서가, 위 = 인트로. Space는 쓰지 않는다(영상의 조작부가 쓴다).
- * - 서가: 아래 = 학제별 분류, 위 = 신간 소개(몇 권이 가운데든). 책 넘기기는 ←/→·Home·End·next·prev·goTo.
- * - 학제별 분류: 위아래는 글자 다이얼을 돌린다(아래 = 다음 학문, 위 = 이전 학문, Home/End = 첫·마지막 학문).
- *   첫 학문(철학)에서 위로 가면 서가, 마지막 학문(과학)에서 아래로 가면 문장 카드. 가리키던 학문은 화면을 오가도 남는다.
- *   휠은 굴린 자리를 본다: 글자 다이얼 밖에서는 위 = 서가, 아래 = 문장 카드.
- * - 문장 카드: 위 = 학제별 분류, 아래는 멈춘다. ←/→·next·prev = 카드 넘기기(끝에서 처음으로 돈다), Home/End = 첫·마지막 장.
+ * - 서가: 아래 = 저자, 위 = 신간 소개(몇 권이 가운데든). 책 넘기기는 ←/→·Home·End·next·prev·goTo.
+ * - 저자: 아래 = 사이트 소개, 위 = 서가. 좌우·Home·End는 쓰지 않는다(사진은 저절로 흐른다).
+ * - 학제별 분류(서가 화면의 "분류로 보기". 2026-12-08): 다이얼 위의 휠과 ↑/↓·PageUp/PageDown·세로 쓸기는 세로
+ *   다이얼을 돌린다(아래 = 다음 학문, 위 = 이전 학문, Home/End = 첫·마지막 학문). 끝에서 멈춘다(철학에서 위는 없다).
+ *   다이얼 밖(책 위)의 휠은 화면을 옮긴다(2026-12-08 5차): 아래 = 저자 화면(`via: 'fields'`), 위 = 서가로 돌아온 뒤 신간 소개(8차).
+ *   마지막 학문 과학에서 아래로 가면 서가에서처럼 저자 화면이다(`via: 'fields'`: 거기서 위로 가면 분류 보기로 돌아온다).
+ *   Esc·openShelf = 서가로 보기. 가리키던 학문은 화면을 오가도 남는다.
+ * - 사이트 소개: 위 = 저자, 아래는 멈춘다(맨 아래 화면). 그 밖의 입력은 쓰지 않는다.
  * - 책 페이지: 아래·오른쪽 = 다음 권의 페이지, 위·왼쪽 = 이전 권의 페이지. 1권과 끝 권에서 멈춘다
  *   (페이지를 떠나지 않는다). Esc·closeBook으로 연 곳에 돌아간다(서가. 분류 화면의 3D 책에서 열었으면 분류 화면이고,
- *   다이얼은 지금 보던 책의 학문을 가리킨다).
+ *   다이얼은 지금 보던 책의 학문을 가리킨다. 웰컴의 주크박스에서 열었으면 인트로이고 보던 권이 가운데 책이다).
  * - 전체 메뉴(jumpTo): 어디서든 고른 화면(서가·학제별 분류)으로. 책 페이지가 열려 있으면 닫고 간다.
  */
 export function screenReducer(state: ScreenState, action: ScreenAction, count: number): ScreenState {
@@ -220,8 +235,9 @@ export function screenReducer(state: ScreenState, action: ScreenAction, count: n
     case 'openBook':
       if (action.index !== undefined) {
         const to = stepIndex(state.index, { type: 'goTo', index: action.index }, count)
-        // 연 곳은 그 화면에 있을 때만 받는다(분류 화면의 3D 책, 문장 카드의 `자세히 보기`)
-        const from = !action.menu && action.from === state.screen ? action.from : undefined
+        // 연 곳은 그 화면에 있을 때만 받는다(분류 화면의 3D 책, 인트로의 주크박스에서 뽑힌 책)
+        const here = action.from === 'welcome' ? state.screen === 'intro' : action.from === state.screen
+        const from = !action.menu && here ? action.from : undefined
         return at(state, 'shelf', to, true, from)
       }
       return state.screen === 'shelf' ? at(state, 'shelf', state.index, true) : state
@@ -243,10 +259,12 @@ export function screenReducer(state: ScreenState, action: ScreenAction, count: n
       return featureReducer(state, action)
     case 'shelf':
       return shelfReducer(state, action, count)
+    case 'authors':
+      return authorsReducer(state, action)
     case 'fields':
       return fieldsReducer(state, action)
-    case 'quotes':
-      return quotesReducer(state, action)
+    case 'about':
+      return aboutReducer(state, action)
   }
 }
 
@@ -267,7 +285,7 @@ function featureReducer(state: ScreenState, action: InputAction): ScreenState {
 /** 서가: 위아래는 화면을 옮기고, 좌우는 책을 넘긴다 */
 function shelfReducer(state: ScreenState, action: InputAction, count: number): ScreenState {
   const vertical = verticalOf(action)
-  if (vertical) return at(state, vertical === 'down' ? 'fields' : 'feature', state.index)
+  if (vertical) return at(state, vertical === 'down' ? 'authors' : 'feature', state.index)
   const move = (nav: Parameters<typeof stepIndex>[1]) => at(state, 'shelf', stepIndex(state.index, nav, count))
   switch (action.type) {
     case 'key':
@@ -285,47 +303,55 @@ function shelfReducer(state: ScreenState, action: InputAction, count: number): S
 }
 
 /**
- * 학제별 분류: 위아래 입력은 글자 다이얼을 한 칸 돌린다. 첫 학문에서 위로 가면 서가로, 마지막 학문에서 아래로 가면
- * 문장 카드로 간다(철학에서 위 = 서가와 대칭. 2026-11-27). 휠만은 굴린 자리를 본다: 글자 다이얼 위(`over: 'dial'`)에서는 다이얼을 돌리고,
- * 그 밖에서는 화면을 옮긴다(위 = 서가, 아래 = 문장 카드. 어느 학문이든). Home/End는 첫·마지막 학문. 좌우(←/→)는 여기서 쓰지 않는다:
- * 책 줄을 한 권씩 넘기는 것은 책 자리(`fields3d/FieldBooks3D`)가 맡는다.
+ * 저자(2026-12-04): 아래로 가면 사이트 소개(2026-12-08), 위로 가면 서가(보던 책·학문 그대로). 그 밖의 입력은 쓰지 않는다.
+ * 전에는 아래가 학제별 분류였고, 그다음은 문장 카드였다(둘 다 2026-12-08에 바뀌었다)
+ */
+function authorsReducer(state: ScreenState, action: InputAction): ScreenState {
+  const vertical = verticalOf(action)
+  if (!vertical) return state
+  // 분류로 보기에서 내려왔으면(via) 위는 분류 보기이고, 사이트 소개에 다녀와도 그것이 남는다
+  if (vertical === 'down') return { ...at(state, 'about', state.index), ...(state.via && { via: state.via }) }
+  return at(state, state.via === 'fields' ? 'fields' : 'shelf', state.index)
+}
+
+/**
+ * 분류로 보기(2026-12-08 편집자 요청): 서가 화면의 다른 보기다. 서가의 `분류로 보기` 버튼(`openFields`)으로 들어오고
+ * `서가로 보기` 버튼(`openShelf`)·Esc로 나간다. 다이얼 위의 휠(`over: 'dial'`)과 ↑/↓·PageUp/PageDown·세로 쓸기는
+ * 세로 다이얼을 한 칸 돌리고, 끝에서 멈춘다(2026-12-08 편집자 요청
+ * "무한히 돌지 않게, 철학부터 시작해서 과학으로 끝나게". 그 전에는 끝에서 이어졌다): 철학에서 위는 없고, 과학에서 아래는
+ * 서가에서처럼 저자 화면이다(위에 남는 책은 분류의 책: `via`). Home/End는 첫·마지막 학문. 좌우(←/→)는 여기서 쓰지 않는다: 책 줄을 한 권씩 넘기는 것은
+ * 책 자리(`fields3d/FieldBooks3D`)가 맡는다. 다이얼 밖(책 위)의 휠은 화면을 옮긴다(2026-12-08 5차 편집자 요청
+ * "책 위에서 휠을 아래로 돌리면 듣는 서가명강, 위로 올리면 신간 소개 영상"): 아래 = 저자 화면 + `via`, 위 = 서가(8차:
+ * `서가로 보기`처럼 서가로 돌아온 뒤 이어서 신간 소개로. 다음 걸음은 `useScreen`).
  */
 function fieldsReducer(state: ScreenState, action: InputAction): ScreenState {
-  const field = fieldOf(state)
-  if (action.type === 'wheel' && action.over !== 'dial') {
-    return at(state, action.direction === 'up' ? 'shelf' : 'quotes', state.index)
-  }
   const vertical = verticalOf(action)
-  if (vertical === 'down') return field >= fields.length - 1 ? at(state, 'quotes', state.index) : atField(state, field + 1)
-  if (vertical === 'up') return field === 0 ? at(state, 'shelf', state.index) : atField(state, field - 1)
+  // 다이얼 밖(책 위)의 휠은 화면을 옮긴다(2026-12-08 5차 편집자 요청): 아래 = 저자 화면(분류 보기에서 왔다는 것이 남아 위로 가면
+  // 돌아온다), 위 = 서가(8차, 아래 줄). 다이얼 위의 휠과 키·쓸기는 다이얼을 돌린다
+  // [바뀜 같은 날 8차 편집자 "분류에서 서가로 보기를 누른 것처럼 서가로 돌아간 뒤, 위로 올라가서 신간 소개로"] 위는 여기서는
+  // `서가로 보기`와 같고(서가로 돌아오는 단계), 서가에서 신간 소개로 잇는 다음 걸음은 `useScreen`이 단계가 끝난 뒤에 건넨다
+  if (vertical && action.type === 'wheel' && action.over !== 'dial') {
+    return vertical === 'down' ? { ...at(state, 'authors', state.index), via: 'fields' } : at(state, 'shelf', state.index)
+  }
+  if (vertical) {
+    const here = fieldOf(state)
+    if (vertical === 'up') return here > 0 ? atField(state, here - 1) : state
+    if (here < fields.length - 1) return atField(state, here + 1)
+    return { ...at(state, 'authors', state.index), via: 'fields' }
+  }
   if (action.type === 'key' && action.key === 'Home') return atField(state, 0)
   if (action.type === 'key' && action.key === 'End') return atField(state, fields.length - 1)
+  if (action.type === 'key' && action.key === 'Escape') return at(state, 'shelf', state.index)
   return state
 }
 
 /**
- * 문장 카드: 위로 가면 학제별 분류(보던 장은 그대로), 아래는 더 갈 화면이 없어 멈춘다.
- * 좌우(←/→, next·prev: 삼각형 버튼·카드 클릭·좌우 끌기)는 카드를 한 장 넘기고 끝에서 처음으로 돈다. Home/End는 첫 장·마지막 장
+ * 사이트 소개(2026-12-08): 맨 아래 화면이다. 위로 가면 저자 화면(보던 책·학문 그대로), 아래는 더 갈 화면이 없어 멈춘다.
+ * 그 밖의 입력은 쓰지 않는다(누를 것은 링크뿐이다)
  */
-function quotesReducer(state: ScreenState, action: InputAction): ScreenState {
-  const vertical = verticalOf(action)
-  if (vertical) return vertical === 'up' ? at(state, 'fields', state.index) : state
-  const size = deckSize()
-  const turn = (by: 1 | -1) => atQuote(state, stepQuote(quoteOf(state), by, size))
-  switch (action.type) {
-    case 'key':
-      if (action.key === 'ArrowRight') return turn(1)
-      if (action.key === 'ArrowLeft') return turn(-1)
-      if (action.key === 'Home') return atQuote(state, 0)
-      if (action.key === 'End') return atQuote(state, size - 1)
-      return state
-    case 'next':
-      return turn(1)
-    case 'prev':
-      return turn(-1)
-    default:
-      return state
-  }
+function aboutReducer(state: ScreenState, action: InputAction): ScreenState {
+  if (verticalOf(action) !== 'up') return state
+  return { ...at(state, 'authors', state.index), ...(state.via && { via: state.via }) }
 }
 
 /** 책 페이지가 열려 있을 때의 규칙 */

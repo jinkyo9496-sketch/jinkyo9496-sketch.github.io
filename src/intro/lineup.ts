@@ -6,9 +6,18 @@ import { isWelcome, type Screen } from '../app/screen'
  * 웰컴으로 올라가면 그 책이 다시 책등으로 꽂힌 뒤 줄 전체가 1권이 왼쪽 끝에 오는 자리로 돌아간다.
  * 신간 소개(`feature`)는 웰컴과 같은 자리의 화면이라 줄도 같다(2026-11-24): 웰컴 ↔ 신간 소개에서는 줄이 움직이지 않고,
  * 줄이 밀리며 펼쳐지는 것·꽂히는 것은 신간 소개 ↔ 서가에서 돈다(웰컴의 `[ 서가 보기 ]`로 서가에 바로 갈 때도 같다).
+ * 서가 아래의 저자 화면(`authors`, 2026-12-04)도 같은 줄을 선다(`isLinedUp`): 아래의 "웰컴 자리"는 저자 화면에도 그대로 맞는다.
  * 여기에는 그 단계와 박자의 순수 계산을 둔다(단위 테스트 `tests/lineup.test.ts`). 줄의 배치는 `shelf/layout.ts`의
  * `computeShelfLayout`(`lineupLeft`)이, 단계를 시간에 따라 넘기는 것은 `useLineup.ts`가 맡는다.
  */
+
+/**
+ * 책이 책등으로 줄을 서 있는 화면인가: 웰컴 자리(웰컴·신간 소개)와 서가 아래의 저자 화면(2026-12-04 편집자 요청
+ * "정면을 바라보고 있는 책은 다시 서가에 꽂힙니다(서가에서 신간 소개 페이지로 넘어가듯)"). 저자 화면 ↔ 서가의 단계는
+ * 신간 소개 ↔ 서가와 같다: 내려가면 가운데 책이 꽂힌 뒤 줄이 1권 자리로 가고, 올라오면 줄이 밀리며 그 책이 펼쳐진다.
+ * 사이트 소개(`about`, 2026-12-08)는 저자 화면이 조금 더 올라간 것이라 줄도 그대로다
+ */
+export const isLinedUp = (screen: Screen) => isWelcome(screen) || screen === 'authors' || screen === 'about'
 
 /** 박자(ms) */
 export const LINEUP = {
@@ -94,13 +103,13 @@ export function rowAfter(
     return { ...prev, index, phase: drop ? null : prev.phase }
   }
   const row = (phase: RowPhase, delayed = false): Row => ({ screen: next.screen, book: next.book, index, phase, delayed })
-  if (isWelcome(next.screen)) {
+  if (isLinedUp(next.screen)) {
     if (!prev) return row('line')
-    if (isWelcome(prev.screen)) return row(prev.phase ?? 'line')
+    if (isLinedUp(prev.screen)) return row(prev.phase ?? 'line')
     return prev.screen === 'shelf' && !prev.book ? row('tuck', true) : row('line')
   }
   if (next.screen === 'shelf' && !next.book) {
-    if (prev && isWelcome(prev.screen)) return row('slide')
+    if (prev && isLinedUp(prev.screen)) return row('slide')
     // 책 페이지를 닫고 서가에 남았다: 평소의 서가
     return row(prev && prev.screen === 'shelf' && !prev.book ? prev.phase : null)
   }

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useState, type RefObject } from 'react'
-import { logoFlightFor, logoFlightStyle, type LogoBox, type LogoFlight } from './logoFlight'
+import { logoFlightFor, logoFlightStyle, movedLogoBox, type LockupMove, type LogoBox } from './logoFlight'
 
 /**
  * 화면 틀(root) 안에서의 자리. `offset*`으로 잰다: 옮기고 키운 것(transform·translate)과 화면 전환의 이동이 끼지 않은,
@@ -19,16 +19,27 @@ function boxWithin(el: HTMLElement, root: HTMLElement): LogoBox | null {
   return at === root ? { left, top, width: Number.isFinite(width) && width > 0 ? width : el.offsetWidth } : null
 }
 
-const same = (a: LogoFlight | null, b: LogoFlight | null) =>
-  a === b || (a !== null && b !== null && a.dx === b.dx && a.dy === b.dy && a.scale === b.scale)
+/** 잰 것: 큰 로고·헤더 로고의 배치 자리와, 큰 로고가 든 묶음(`.intro__lockup`)의 왼쪽 위 */
+interface Boxes {
+  big: LogoBox
+  small: LogoBox
+  lockup: LogoBox | null
+}
+
+const sameBox = (a: LogoBox | null, b: LogoBox | null) =>
+  a === b || (a !== null && b !== null && a.left === b.left && a.top === b.top && a.width === b.width)
+const same = (a: Boxes | null, b: Boxes | null) =>
+  a === b || (a !== null && b !== null && sameBox(a.big, b.big) && sameBox(a.small, b.small) && sameBox(a.lockup, b.lockup))
 
 /**
  * 헤더의 로고를 웰컴의 큰 로고 자리에 겹치는 값(`logoFlight.ts`)을 화면에서 재서 CSS 변수로 돌려준다(App이 `.app`에 넣는다).
  * 창 크기가 바뀌거나 그림이 도착하면 다시 잰다. 크기는 그대로인 채 자리만 바뀌는 때(비치는 서가의 띠가 재어져 큰 로고가
  * 올라갈 때, 화면이 바뀔 때)는 `watch`로 받는다: 그 값이 바뀌면 다시 잰다. 잴 수 없으면(jsdom, 글자 워드마크) 빈 객체.
+ * `move`: 주크박스가 로고 묶음을 왼쪽 위로 옮기고 줄여 둔 자리(`useJukebox`. 2026-12-07). 배치의 자리에는 그 옮김이 들어 있지
+ * 않으므로 여기서 더한다: 헤더의 로고가 줄어든 큰 로고의 자리에 겹쳐 있다가 거기서 날아간다
  */
-export function useLogoFlight(rootRef: RefObject<HTMLElement | null>, watch?: unknown) {
-  const [flight, setFlight] = useState<LogoFlight | null>(null)
+export function useLogoFlight(rootRef: RefObject<HTMLElement | null>, watch?: unknown, move: LockupMove | null = null) {
+  const [boxes, setBoxes] = useState<Boxes | null>(null)
   useLayoutEffect(() => {
     const root = rootRef.current
     const big = root?.querySelector<HTMLElement>('.intro__logo img')
@@ -38,8 +49,9 @@ export function useLogoFlight(rootRef: RefObject<HTMLElement | null>, watch?: un
     const measure = () => {
       const a = boxWithin(big, root)
       const b = boxWithin(small, root)
-      const next = a && b ? logoFlightFor(a, b) : null
-      setFlight((prev) => (same(prev, next) ? prev : next))
+      const lockup = big.closest<HTMLElement>('.intro__lockup')
+      const next = a && b ? { big: a, small: b, lockup: lockup ? boxWithin(lockup, root) : null } : null
+      setBoxes((prev) => (same(prev, next) ? prev : next))
     }
     measure()
     window.addEventListener('resize', measure)
@@ -55,5 +67,12 @@ export function useLogoFlight(rootRef: RefObject<HTMLElement | null>, watch?: un
       observer?.disconnect()
     }
   }, [rootRef, watch])
-  return useMemo(() => logoFlightStyle(flight), [flight])
+  const x = move?.x
+  const y = move?.y
+  const scale = move?.scale
+  return useMemo(() => {
+    if (!boxes) return logoFlightStyle(null)
+    const moved = boxes.lockup && x !== undefined && y !== undefined && scale !== undefined ? { x, y, scale } : null
+    return logoFlightStyle(logoFlightFor(moved && boxes.lockup ? movedLogoBox(boxes.big, boxes.lockup, moved) : boxes.big, boxes.small))
+  }, [boxes, x, y, scale])
 }

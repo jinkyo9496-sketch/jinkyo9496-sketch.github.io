@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { SOUNDS } from '../src/sound/catalog'
-import { cancelAllCues, cancelCues, play, scheduleCues, setSoundEngine, soundLog, type SoundEngine } from '../src/sound/play'
+import { SOUNDS, SOUND_ON } from '../src/sound/catalog'
+import { cancelAllCues, cancelCues, initSound, play, scheduleCues, setSoundEngine, soundLog, type SoundEngine } from '../src/sound/play'
 
 /** 가짜 엔진: 불린 이름을 적어 둔다 */
 function fakeEngine(unlocked = true) {
@@ -134,5 +134,21 @@ describe('play(이름)', () => {
     cancelAllCues()
     vi.advanceTimersByTime(5000)
     expect(engine.played).toEqual([])
+  })
+})
+
+// 2026-12-07 편집자: "웹사이트에서 소리는 일단 모두 빼주세요" → 소리를 껐다. 소리 자리와 시간표의 코드는 남겨 두고(다시 켤 수 있게)
+// 실제로 내는 엔진을 만들지 않는다: 음원 파일도 받지 않는다
+describe('소리 스위치', () => {
+  it('is off: no engine is made, so nothing is fetched and nothing sounds', () => {
+    expect(SOUND_ON).toBe(false)
+    const made = vi.fn()
+    vi.stubGlobal('AudioContext', class { constructor() { made() } })
+    setSoundEngine(null)
+    initSound()
+    expect(made).not.toHaveBeenCalled()
+    expect(play('bookLand')).toBe(true)
+    expect(soundLog().some((entry) => entry.name === 'bookLand' && Date.now() - entry.at < 50)).toBe(false)
+    vi.unstubAllGlobals()
   })
 })

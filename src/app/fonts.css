@@ -1,0 +1,30 @@
+/*
+ * 따로 받는 서체의 선언(2026-12-07에 `authors/authors.css`에서 옮겼다). 사이트의 글꼴은 Pretendard 하나이고, 아래 둘은 편집자가
+ * 지정한 예외다:
+ * - 아스타 산스: 저자 화면의 사진 위 책과 저자 표기
+ * - 고운 돋움: 저자 화면의 사진 위 문장, 웰컴의 주크박스의 문장(한 줄 명언)
+ * 파일은 public/fonts의 woff2(scripts/subsetFont.py가 한글 2,350자로 줄인 것, 라이선스 SIL OFL). 둘 다 Regular 한 굵기뿐이다:
+ * 쓰는 곳에서 굵기를 400으로 두고 가짜 굵기를 만들지 않는다. 파일에 없는 글자는 그 글자만 다음 글꼴(Pretendard)로 보인다.
+ * 선언은 여기에만 둔다(테스트 `tests/fontFaces.test.ts`). 쓰는 화면(`Authors.tsx`, `Intro.tsx`)이 이 파일을 불러온다.
+ */
+@font-face {
+  font-family: 'Asta Sans';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src:
+    local('Asta Sans'),
+    local('AstaSans-Regular'),
+    url('/fonts/AstaSans-Regular.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Gowun Dodum';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src:
+    local('Gowun Dodum'),
+    local('GowunDodum-Regular'),
+    url('/fonts/GowunDodum-Regular.woff2') format('woff2');
+}

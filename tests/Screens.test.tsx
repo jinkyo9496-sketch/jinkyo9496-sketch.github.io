@@ -23,11 +23,12 @@ const shelfScreen = () => document.querySelector<HTMLElement>('[data-screen-name
 const fieldsScreen = () => document.querySelector<HTMLElement>('[data-screen-name="fields"]')!
 const onScreen = () => document.querySelector<HTMLElement>('.screens')!.dataset.screen
 const enter = () => screen.getByRole('button', { name: '서가 보기' })
-/** 서가에서 학제별 분류로: 버튼이 없어져(2026-11-24) 키보드 ↓로 간다 */
-const toFields = () => fireEvent.keyDown(window, { key: 'ArrowDown' })
+/** 서가에서 분류로 보기로(2026-12-08): 서가 화면 왼쪽 아래의 `분류로 보기` 버튼 */
+const toFields = () => fireEvent.click(screen.getByRole('button', { name: '분류로 보기' }))
 /** 학제별 분류에 키보드로 들어오면 포커스를 받는 것: 글자 다이얼의 지금 학문 */
 const dialCurrent = () => document.querySelector<HTMLElement>('.fdial [aria-current="true"]')!
-/** 다이얼 밖에서 위로 굴린 휠: 학제별 분류에서 서가로 돌아가는 길 */
+/** 다이얼 밖에서 위로 굴린 휠: 분류 보기에서는 이것도 다이얼만 돌린다(2026-12-08) */
+const onDial = () => document.querySelector('.fdial')!
 const wheelUpOutsideDial = () => fireEvent.wheel(document.querySelector('.fields__content > :not(.fdial)')!, { deltaY: -200 })
 const shelf = () => screen.getByRole('region', { name: '서가명강 서가', hidden: true })
 const currentNo = () => {
@@ -115,20 +116,17 @@ describe('Wheel between the screens', () => {
     vi.setSystemTime(T0 + 900)
     wheel(200)
     expect(onScreen()).toBe('shelf')
+    // 서가 아래는 저자 화면이다(2026-12-04)
     vi.setSystemTime(T0 + 1800)
     wheel(200)
-    expect(onScreen()).toBe('fields')
+    expect(onScreen()).toBe('authors')
     expectHidden(shelfScreen(), true)
-    expectHidden(fieldsScreen(), false)
-    // 학제별 분류 아래는 문장 카드다(2026-11-27. 글자 다이얼 밖에서 굴린 휠)
-    vi.setSystemTime(T0 + 3000)
-    wheel(200)
-    expect(onScreen()).toBe('quotes')
     expectHidden(fieldsScreen(), true)
-    // 아래는 더 없다
-    vi.setSystemTime(T0 + 4200)
+    // 저자 화면 아래는 학제별 분류가 아니다(2026-12-08: 분류는 서가 화면의 `분류로 보기`다)
+    vi.setSystemTime(T0 + 2700)
     wheel(200)
-    expect(onScreen()).toBe('quotes')
+    expect(onScreen()).not.toBe('fields')
+    expectHidden(fieldsScreen(), true)
     // 휠은 책을 넘기지 않았다
     expect(currentNo()).toBe(1)
   })
@@ -169,20 +167,21 @@ describe('Wheel between the screens', () => {
     expect(document.querySelector('.stage')).not.toHaveAttribute('data-gliding')
   })
 
-  it('up on the fields screen comes back to the shelf at the same book', () => {
+  it('up on the dial turns it and never leaves the view (2026-12-08): 철학에서 위는 멈춘다', () => {
     useClock()
-    render(<App initial={{ screen: 'fields', index: 11 }} />)
+    render(<App initial={{ screen: 'fields', index: 11, field: 2 }} />)
     expect(onScreen()).toBe('fields')
-    wheel(-200)
-    expect(onScreen()).toBe('shelf')
+    wheel(-200, onDial())
+    expect(onScreen()).toBe('fields')
+    expect(dialCurrent()).toHaveAccessibleName(/^심리,/)
     expect(currentNo()).toBe(12)
-    // 전환이 끝나기 전의 휠은 버린다(신간 소개까지 지나가지 않는다)
-    vi.setSystemTime(T0 + 500)
-    wheel(-200)
-    expect(onScreen()).toBe('shelf')
-    vi.setSystemTime(T0 + 900)
-    wheel(-200)
-    expect(onScreen()).toBe('feature')
+    vi.setSystemTime(T0 + 1800)
+    wheel(-200, onDial())
+    expect(dialCurrent()).toHaveAccessibleName(/^철학,/)
+    vi.setSystemTime(T0 + 3600)
+    wheel(-200, onDial())
+    expect(onScreen()).toBe('fields')
+    expect(dialCurrent()).toHaveAccessibleName(/^철학,/)
   })
 
   it('works wherever the pointer is, and never lets the page scroll', () => {
@@ -231,7 +230,7 @@ describe('Keys between the screens', () => {
 
   it('keys pressed on the video are left to its controls', () => {
     render(<App initial={{ screen: 'feature', index: 0 }} />)
-    const video = featureScreen().querySelector('video')!
+    const video = featureScreen().querySelector('iframe')!
     expect(fireEvent.keyDown(video, { key: 'ArrowDown' })).toBe(true)
     expect(fireEvent.keyDown(video, { key: 'ArrowUp' })).toBe(true)
     expect(onScreen()).toBe('feature')
@@ -253,47 +252,53 @@ describe('Keys between the screens', () => {
     expect(currentNo()).toBe(6)
   })
 
-  it.each(['ArrowDown', 'PageDown'])('%s on the shelf goes to the fields screen and focuses the current field of the dial', (key) => {
+  it.each(['ArrowDown', 'PageDown'])('%s on the shelf goes to the authors screen; once more does not reach the fields view (2026-12-08)', (key) => {
     render(<App initial={{ screen: 'shelf', index: 5 }} />)
     fireEvent.keyDown(window, { key })
-    expect(onScreen()).toBe('fields')
-    expectHidden(introScreen(), true)
+    expect(onScreen()).toBe('authors')
     expectHidden(shelfScreen(), true)
-    expectHidden(fieldsScreen(), false)
-    expect(dialCurrent()).toHaveFocus()
-    expect(dialCurrent()).toHaveAccessibleName('철학, 5권')
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/^학제별 분류$/)
+    expect(document.querySelector('.authors__anchor')).toHaveFocus()
+    fireEvent.keyDown(window, { key })
+    expect(onScreen()).not.toBe('fields')
+    expectHidden(fieldsScreen(), true)
     expect(currentNo()).toBe(6)
   })
 
-  it.each(['ArrowUp', 'PageUp'])('%s on the fields screen goes to the shelf and focuses the centre book', (key) => {
-    render(<App initial={{ screen: 'fields', index: 5 }} />)
-    fireEvent.keyDown(window, { key })
+  it('PageUp on the fields view turns the dial; Esc goes back to the shelf view and focuses the centre book (2026-12-08)', () => {
+    useClock()
+    render(<App initial={{ screen: 'fields', index: 5, field: 3 }} />)
+    fireEvent.keyDown(window, { key: 'PageUp' })
+    expect(onScreen()).toBe('fields')
+    expect(dialCurrent()).toHaveAccessibleName(/^예술,/)
+    vi.setSystemTime(T0 + 1000)
+    fireEvent.keyDown(window, { key: 'Escape' })
     expect(onScreen()).toBe('shelf')
+    expectHidden(fieldsScreen(), true)
     expect(bookButton(6)).toHaveFocus()
   })
 
-  it('on the fields screen down, left/right, Home/End and Esc turn the dial at most: they never leave it or move the shelf', () => {
+  it('on the fields view up/down, left/right and Home/End turn the dial at most: they never leave it or move the shelf', () => {
     render(<App initial={{ screen: 'fields', index: 5 }} />)
-    for (const key of ['ArrowDown', 'PageDown', 'ArrowLeft', 'ArrowRight', 'End', 'Escape']) {
+    for (const key of ['ArrowDown', 'ArrowUp', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'End', 'PageDown', 'PageUp']) {
       fireEvent.keyDown(window, { key })
     }
     expect(onScreen()).toBe('fields')
     expect(currentNo()).toBe(6)
   })
 
-  it('below the last field lies 문장 카드 (2026-11-27): down from 과학 goes there, and nothing lies below it', () => {
+  it('below the last field lies the authors screen (2026-12-08 2차): PageDown at 과학 goes there, and up comes back to the fields view', () => {
+    useClock()
     render(<App initial={{ screen: 'fields', index: 5, field: 10 }} />)
-    fireEvent.keyDown(window, { key: 'ArrowDown' })
-    expect(onScreen()).toBe('quotes')
-    expectHidden(fieldsScreen(), true)
-    expectHidden(document.querySelector<HTMLElement>('[data-screen-name="quotes"]')!, false)
-    for (const key of ['ArrowDown', 'PageDown', 'ArrowLeft', 'ArrowRight', 'End', 'Home', 'Escape', ' ']) {
-      fireEvent.keyDown(window, { key })
-    }
-    expect(onScreen()).toBe('quotes')
+    fireEvent.keyDown(window, { key: 'PageDown' })
+    expect(onScreen()).toBe('authors')
+    expect(document.querySelector('.screens')).toHaveAttribute('data-via', 'fields')
     // 서가의 책은 그대로다
     expect(currentNo()).toBe(6)
+    vi.setSystemTime(T0 + 3000)
+    fireEvent.keyDown(window, { key: 'PageUp' })
+    expect(onScreen()).toBe('fields')
+    expectHidden(fieldsScreen(), false)
+    expect(dialCurrent()).toHaveAccessibleName(/^과학,/)
   })
 
   it('ArrowLeft at book 1 stays on the shelf', () => {
@@ -344,44 +349,73 @@ describe('Fields screen (학제별 분류)', () => {
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
   })
 
-  it('the shelf has no [ 학제별 분류 ] button: ↓ goes there and focuses the current field of the dial', () => {
+  it('the shelf has a `분류로 보기` button (2026-12-08): it opens the fields view over the shelf and focuses the current field of the dial', () => {
     render(<App initial={{ screen: 'shelf', index: 8 }} />)
     expect(screen.queryByRole('button', { name: '학제별 분류' })).toBeNull()
     toFields()
     expect(onScreen()).toBe('fields')
+    expectHidden(introScreen(), true)
+    expectHidden(shelfScreen(), true)
+    expectHidden(fieldsScreen(), false)
     expect(dialCurrent()).toHaveFocus()
+    expect(dialCurrent()).toHaveAccessibleName('철학, 5권')
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/^학제별 분류$/)
+    expect(currentNo()).toBe(9)
   })
 
-  it('↑ at the first field comes back to the shelf at the same book and focuses it', () => {
+  it('`서가로 보기` on the fields view comes back to the shelf at the same book and focuses it', () => {
     useClock()
     render(<App initial={{ screen: 'shelf', index: 8 }} />)
     toFields()
+    expect(onScreen()).toBe('fields')
     vi.setSystemTime(T0 + 2000)
-    fireEvent.keyDown(window, { key: 'ArrowUp' })
+    fireEvent.click(screen.getByRole('button', { name: '서가로 보기' }))
     expect(onScreen()).toBe('shelf')
     expect(currentNo()).toBe(9)
     expect(bookButton(9)).toHaveFocus()
   })
 
-  it('the wheel outside the dial comes back to the shelf at the same book', () => {
+  it('up over the books goes back to the shelf like `서가로 보기`, then on up to 신간 소개 (2026-12-08 8차)', async () => {
     useClock()
     render(<App initial={{ screen: 'fields', index: 8, field: 4 }} />)
     wheelUpOutsideDial()
     expect(onScreen()).toBe('shelf')
+    expect(document.querySelector('.screens')).toHaveAttribute('data-shift', 'enter')
+    expect(currentNo()).toBe(9)
+    vi.setSystemTime(T0 + 3000) // 서가로 돌아오는 단계(1220ms)가 끝났다
+    await waitFor(() => expect(onScreen()).toBe('feature'), { timeout: 4000 })
     expect(currentNo()).toBe(9)
   })
 
-  it('locks the wheel after a key changed the screen', async () => {
+  it('down over the books goes to the authors screen and up comes back to the fields view (2026-12-08 5차)', () => {
+    useClock()
+    render(<App initial={{ screen: 'fields', index: 8, field: 4 }} />)
+    const before = dialCurrent().textContent
+    fireEvent.wheel(document.querySelector('.fields__content > :not(.fdial)')!, { deltaY: 200 })
+    expect(onScreen()).toBe('authors')
+    expect(document.querySelector('.screens')).toHaveAttribute('data-via', 'fields')
+    vi.setSystemTime(T0 + 2000)
+    wheel(-200)
+    expect(onScreen()).toBe('fields')
+    expect(dialCurrent().textContent).toBe(before)
+  })
+
+  it('locks the wheel while the view is changing', async () => {
     useClock()
     render(<App initial={{ screen: 'shelf', index: 8 }} />)
     toFields()
-    wheel(-200)
+    wheel(200, onDial())
     vi.setSystemTime(T0 + 500)
-    wheel(-200)
+    wheel(200, onDial())
     expect(onScreen()).toBe('fields')
-    vi.setSystemTime(T0 + 900)
-    wheel(-200)
-    expect(onScreen()).toBe('shelf')
+    expect(dialCurrent()).toHaveAccessibleName(/^철학,/)
+    vi.setSystemTime(T0 + 1300)
+    wheel(200, onDial())
+    expect(dialCurrent()).toHaveAccessibleName(/^철학,/) // 다이얼의 등장이 끝날 때까지(1500ms) 잠겨 있다
+    vi.setSystemTime(T0 + 1700)
+    wheel(200, onDial())
+    expect(onScreen()).toBe('fields')
+    expect(dialCurrent()).toHaveAccessibleName(/^심리,/)
   })
 })
 
@@ -453,7 +487,7 @@ describe('Vertical swipe', () => {
   it('on 신간 소개: up goes to the shelf and down to the intro. A drag on the video is left to its controls', () => {
     const { unmount } = render(<App initial={{ screen: 'feature', index: 7 }} />)
     const area = () => featureScreen().querySelector('.feature')!
-    swipe(featureScreen().querySelector('video')!, [300, 500], [310, 420])
+    swipe(featureScreen().querySelector('iframe')!, [300, 500], [310, 420])
     expect(onScreen()).toBe('feature')
     swipe(area(), [300, 500], [310, 420])
     expect(onScreen()).toBe('shelf')
@@ -464,22 +498,23 @@ describe('Vertical swipe', () => {
     expect(onScreen()).toBe('intro')
   })
 
-  it('on the shelf: down goes to 신간 소개 and up to the fields screen, from any book', () => {
+  it('on the shelf: down goes to 신간 소개 and up to the authors screen, from any book', () => {
     const { unmount } = render(<App initial={{ screen: 'shelf', index: 20 }} />)
     swipe(shelf(), [300, 300], [310, 380])
     expect(onScreen()).toBe('feature')
     unmount()
     render(<App initial={{ screen: 'shelf', index: 20 }} />)
     swipe(shelf(), [300, 380], [310, 300])
-    expect(onScreen()).toBe('fields')
+    expect(onScreen()).toBe('authors')
     expect(currentNo()).toBe(21)
   })
 
-  it('down on the fields screen (at the first field) goes to the shelf', () => {
+  it('a downward swipe on the fields view (at the first field) does nothing: the dial stops at 철학 (2026-12-08 2차)', () => {
     render(<App initial={{ screen: 'fields', index: 20 }} />)
     const area = fieldsScreen().querySelector('.fields')!
     swipe(area, [300, 300], [310, 380])
-    expect(onScreen()).toBe('shelf')
+    expect(onScreen()).toBe('fields')
+    expect(dialCurrent()).toHaveAccessibleName(/^철학,/)
     expect(currentNo()).toBe(21)
   })
 
@@ -625,10 +660,10 @@ describe('신간 소개(feature): 웰컴과 서가 사이', () => {
     pass(at('note') - at('pitch'))
     expect(step()).toBe('note')
     // 영상은 영상 자리가 나타날 때 처음 만든다
-    expect(featureScreen().querySelector('video')).toBeNull()
+    expect(featureScreen().querySelector('iframe')).toBeNull()
     pass(at('video') - at('note'))
     expect(step()).toBe('video')
-    expect(featureScreen().querySelector('video')).not.toBeNull()
+    expect(featureScreen().querySelector('iframe')).not.toBeNull()
     // 더 넘어갈 단계가 없다. 휠로 단계를 넘기지도 않는다
     pass(20_000)
     expect(step()).toBe('video')
@@ -638,12 +673,12 @@ describe('신간 소개(feature): 웰컴과 서가 사이', () => {
     vi.useFakeTimers()
     render(<App initial={{ screen: 'shelf', index: 3 }} />)
     expect(step()).toBe('idle')
-    expect(featureScreen().querySelector('video')).toBeNull()
+    expect(featureScreen().querySelector('iframe')).toBeNull()
     fireEvent.keyDown(window, { key: 'ArrowUp' })
     expect(onScreen()).toBe('feature')
     expect(step()).toBe('video')
     expect(section()).toHaveAttribute('data-instant')
-    expect(featureScreen().querySelector('video')).not.toBeNull()
+    expect(featureScreen().querySelector('iframe')).not.toBeNull()
     act(() => void vi.advanceTimersByTime(20_000))
     expect(step()).toBe('video')
   })
@@ -692,19 +727,17 @@ describe('신간 소개(feature): 웰컴과 서가 사이', () => {
   })
 
   it('the video stops when 신간 소개 is left, for the shelf or for the intro', () => {
-    const pause = vi.spyOn(HTMLMediaElement.prototype, 'pause')
-    const play = vi.spyOn(HTMLMediaElement.prototype, 'play')
     render(<App initial={{ screen: 'feature', index: 0 }} />)
-    expect(play).toHaveBeenCalledTimes(1)
+    const post = vi.spyOn(featureScreen().querySelector('iframe')!.contentWindow!, 'postMessage').mockImplementation(() => {})
+    const sent = () => post.mock.calls.map(([message]) => (JSON.parse(String(message)) as { func: string }).func)
     fireEvent.keyDown(window, { key: 'ArrowDown' })
     expect(onScreen()).toBe('shelf')
-    expect(pause).toHaveBeenCalled()
+    expect(sent()).toEqual(['pauseVideo'])
     fireEvent.keyDown(window, { key: 'ArrowUp' })
-    expect(play).toHaveBeenCalledTimes(2)
-    pause.mockClear()
+    expect(sent()).toEqual(['pauseVideo', 'playVideo'])
     fireEvent.keyDown(window, { key: 'ArrowUp' })
     expect(onScreen()).toBe('intro')
-    expect(pause).toHaveBeenCalled()
+    expect(sent()).toEqual(['pauseVideo', 'playVideo', 'pauseVideo'])
     vi.restoreAllMocks()
   })
 

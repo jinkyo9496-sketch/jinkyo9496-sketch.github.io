@@ -126,8 +126,9 @@ describe('The wheel on the shelf', () => {
     for (let i = 0; i < 6; i++) wheel(40, i * 100)
     expect(currentNo()).toBe(10)
     expect(stage()).not.toHaveAttribute('data-gliding')
-    expect(stage().style.getPropertyValue('--dur-shelf')).toBe('')
-    expect(document.querySelector('.screens')).toHaveAttribute('data-screen', 'fields')
+    // 저자 화면으로 내려가며 가운데 책이 꽂힌다(2026-12-04): 책의 움직임은 꽂히는 박자(`LINEUP.tuckMs`)다. 지나가는 박자가 아니다
+    expect(stage().style.getPropertyValue('--dur-shelf')).toBe('520ms')
+    expect(document.querySelector('.screens')).toHaveAttribute('data-screen', 'authors')
   })
 
   it('needs 40px before it counts as a turn of the wheel', () => {
@@ -135,7 +136,7 @@ describe('The wheel on the shelf', () => {
     wheel(20, 0)
     expect(document.querySelector('.screens')).toHaveAttribute('data-screen', 'shelf')
     wheel(25, 100)
-    expect(document.querySelector('.screens')).toHaveAttribute('data-screen', 'fields')
+    expect(document.querySelector('.screens')).toHaveAttribute('data-screen', 'authors')
   })
 })
 
@@ -197,12 +198,13 @@ describe('Stopping after a glide', () => {
     expect(stage()).not.toHaveAttribute('data-settling')
   })
 
-  it('holding ↑ or ↓ does not start a glide', () => {
+  it('holding PageUp does not start a glide', () => {
     render(<App initial={{ screen: 'fields', index: 9 }} />)
-    fireEvent.keyDown(window, { key: 'ArrowUp' })
+    fireEvent.keyDown(window, { key: 'PageUp' })
     vi.setSystemTime(T0 + 900)
-    fireEvent.keyDown(window, { key: 'ArrowUp', repeat: true })
-    expect(document.querySelector('.screens')).toHaveAttribute('data-screen', 'shelf')
+    fireEvent.keyDown(window, { key: 'PageUp', repeat: true })
+    // 분류 보기에서 PageUp은 다이얼만 돌린다(2026-12-08): 화면은 그대로이고 서가가 달리지 않는다
+    expect(document.querySelector('.screens')).toHaveAttribute('data-screen', 'fields')
     expect(stage()).not.toHaveAttribute('data-gliding')
   })
 })

@@ -35,13 +35,13 @@ const titles = () => screen.getAllByTestId('band-title')
 const currentTitles = () => titles().filter((t) => t.getAttribute('data-current') === 'true')
 
 describe('TitleBand', () => {
-  it('renders every title in series order, each with its No.N superscript', () => {
+  it('renders every title in series order, each with its two-digit number superscript (no `No.`)', () => {
     render(<TitleBand books={books} currentIndex={46} onNavigate={() => {}} />)
     const all = titles()
     expect(all).toHaveLength(books.length)
     all.forEach((el, i) => {
       expect(el).toHaveTextContent(books[i].title)
-      expect(el.querySelector('sup')).toHaveTextContent(`No.${books[i].no}`)
+      expect(el.querySelector('sup')).toHaveTextContent(String(books[i].no).padStart(2, '0'))
     })
   })
 

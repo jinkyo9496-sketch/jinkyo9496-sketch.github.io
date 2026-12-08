@@ -1,6 +1,7 @@
-import { render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { readFileSync } from 'node:fs'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { POINTER_HINT } from '../src/chrome/PointerHint'
 import { bookContent, endsAtStore, readerFlaps } from '../src/data/bookContent'
 import { books } from '../src/data/books'
 import { kyoboUrl } from '../src/data/stores'
@@ -26,11 +27,56 @@ describe('BookPage: 미리보기가 끝난 면의 서점 버튼', () => {
     expect(a).toHaveAttribute('href', kyoboUrl(books[30]))
     expect(a).toHaveAttribute('target', '_blank')
     expect(a).toHaveAttribute('rel', 'noopener noreferrer')
-    // 2026-11-26: 대괄호 없이 낱말만
     expect(a).not.toHaveClass('bracket')
-    expect(a.textContent).toBe(PREVIEW_END_LABEL)
-    expect(a.closest('.bookpage__end')!.textContent).not.toMatch(/[\[\]]/)
-    expect(a.closest('.bookpage__end')).toHaveTextContent(PREVIEW_END_NOTE)
+    // 2026-12-08 편집자: 면에는 "미리보기는 여기까지입니다." 한 줄만 둔다. `이어서 읽기`는 화면에 적지 않는다(링크의 이름으로만 남는다)
+    expect(a.textContent).toBe('')
+    expect(a.closest('.bookpage__end')!.textContent).toBe(PREVIEW_END_NOTE)
+  })
+
+  describe('면 위에서 마우스 포인터가 멈추면 포인터 옆에 `이어서 읽기`가 나온다(2026-12-08. 덮인 책의 "읽어 보기"와 같은 안내 글)', () => {
+    afterEach(() => vi.useRealTimers())
+    const hint = () => document.querySelector<HTMLElement>('.phint')
+    const rest = () => act(() => void vi.advanceTimersByTime(POINTER_HINT.stillMs))
+
+    it('comes out beside the pointer, typed at the same pace and in the same box as the other hints, and goes when the pointer leaves or presses', () => {
+      vi.useFakeTimers()
+      setup(max)
+      const a = link()!
+      fireEvent.pointerMove(a, { pointerType: 'mouse', clientX: 500, clientY: 420 })
+      expect(hint()).toBeNull()
+      rest()
+      expect(hint()!.textContent).toBe(PREVIEW_END_LABEL)
+      expect(hint()!.style.left).toBe('500px')
+      // 같은 훅이 그린다: 글자가 찍히는 간격과 상자(`.phint`)가 "읽어 보기"·"자세히 보기"와 같다
+      expect(hint()!.style.getPropertyValue('--hint-step')).toBe(`${POINTER_HINT.charMs}ms`)
+      expect(hint()!.querySelectorAll('span')).toHaveLength([...PREVIEW_END_LABEL].length)
+      fireEvent.pointerLeave(a, { pointerType: 'mouse' })
+      expect(hint()).toBeNull()
+      fireEvent.pointerMove(a, { pointerType: 'mouse', clientX: 500, clientY: 420 })
+      rest()
+      expect(hint()).not.toBeNull()
+      fireEvent.pointerDown(a, { pointerType: 'mouse' })
+      expect(hint()).toBeNull()
+    })
+
+    it('is not there for touch', () => {
+      vi.useFakeTimers()
+      setup(max)
+      fireEvent.pointerMove(link()!, { pointerType: 'touch', clientX: 500, clientY: 420 })
+      rest()
+      expect(hint()).toBeNull()
+    })
+
+    it('goes when the reader turns back', () => {
+      vi.useFakeTimers()
+      const handlers = { onGo: vi.fn(), onSpread: vi.fn(), onPeek: vi.fn() }
+      const view = render(<BookPage books={books} currentIndex={30} spread={max} maxSpread={max} preview={shape} storeEnd {...handlers} />)
+      fireEvent.pointerMove(link()!, { pointerType: 'mouse', clientX: 500, clientY: 420 })
+      rest()
+      expect(hint()).not.toBeNull()
+      view.rerender(<BookPage books={books} currentIndex={30} spread={max - 1} maxSpread={max} preview={shape} storeEnd {...handlers} />)
+      expect(hint()).toBeNull()
+    })
   })
 
   it('keeps it away until the last spread', () => {
@@ -65,7 +111,7 @@ describe('BookPage: 미리보기가 끝난 면의 서점 버튼', () => {
     expect(all).not.toContain('ink-2')
   })
 
-  it('is a quiet grey that turns to full ink under the pointer or the focus, without the black box', () => {
+  it('makes the whole white page the link: nothing is written on it but the note, and the keyboard focus draws a line round the page', () => {
     const css = readFileSync('src/page/bookPage.css', 'utf8')
     const all = css.slice(css.indexOf('.bookpage__end {'), css.indexOf('.bookpage__edge[aria-disabled'))
     const rule = (selector: string) => {
@@ -73,10 +119,11 @@ describe('BookPage: 미리보기가 끝난 면의 서점 버튼', () => {
       expect(at, selector).toBeGreaterThan(-1)
       return all.slice(at, all.indexOf('}', at))
     }
-    expect(rule('.bookpage__end-link')).toContain('color: var(--ink-soft)')
-    expect(rule('  .bookpage__end-link:hover')).toContain('color: var(--ink)')
-    expect(rule('.bookpage__end-link:focus-visible')).toContain('color: var(--ink)')
-    expect(rule('.bookpage__end-link:focus-visible .bookpage__end-word')).toContain('outline: 2px solid var(--ink)')
+    expect(rule('.bookpage__end-link')).toContain('inset: 0')
+    expect(rule('.bookpage__end-link')).toContain('pointer-events: auto')
+    expect(rule('.bookpage__end-link:focus-visible')).toContain('outline: 2px solid var(--ink)')
+    // 면에 적던 낱말의 규칙은 없다
+    expect(all).not.toContain('.bookpage__end-word')
     expect(all).not.toContain('background: var(--ink)')
     expect(rule('.bookpage__end-note')).toContain('color: var(--ink-soft)')
   })

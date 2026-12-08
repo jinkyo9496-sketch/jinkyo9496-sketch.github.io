@@ -124,8 +124,8 @@ describe('전체 메뉴의 내용', () => {
     expect(items.map((b) => b.getAttribute('aria-label'))).toEqual(books.map((b) => `${b.no}권 ${b.title}`))
     const no = items[0].querySelector('.menu__no')!
     expect(no.tagName).toBe('SUP')
-    // 숫자만 적는다(`No.`는 2026-11-25 편집자 요청으로 뺐다)
-    expect(no.textContent).toBe('1')
+    // 숫자만 적는다(`No.`는 2026-11-25 편집자 요청으로 뺐다). 한 자리 수는 두 자리로(2026-12-04)
+    expect(no.textContent).toBe('01')
     expect(no).toHaveAttribute('aria-hidden', 'true')
     expect(items[9].querySelector('.menu__no')!.textContent).toBe('10')
     // 줄의 순서: 도서명 → 위첨자 번호 → 저자

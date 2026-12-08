@@ -13,13 +13,15 @@ interface Props {
   end?: ReactNode
   /** 오른쪽 끝의 것을 거둔다(인트로: 헤더의 로고와 함께 물러난다). 보이지 않는 동안에는 조작·읽기에서 뺀다 */
   endOff?: boolean
+  /** 로고의 '명' 덮개(웰컴의 주크박스: `Logo`의 `myeong`) */
+  myeong?: { mask: string; sky: string } | null
 }
 
 /** 헤더: 모든 화면 위에 늘 떠 있다. 왼쪽에 로고, 오른쪽 끝에 전체 메뉴 버튼 */
-export function Header({ onHome, tone, mono, end, endOff = false }: Props) {
+export function Header({ onHome, tone, mono, end, endOff = false, myeong }: Props) {
   return (
     <header className="header">
-      <Logo onHome={onHome} tone={tone} mono={mono} />
+      <Logo onHome={onHome} tone={tone} mono={mono} myeong={myeong} />
       {end && (
         <div className="header__end" data-off={endOff ? '' : undefined} inert={endOff} aria-hidden={endOff || undefined}>
           {end}

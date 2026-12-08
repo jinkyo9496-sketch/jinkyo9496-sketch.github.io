@@ -25,6 +25,13 @@ export const SOUND_FILES = {
 
 export type SoundFile = keyof typeof SOUND_FILES
 
+/**
+ * 소리를 내는가. 꺼 두었다(2026-12-07 편집자: "웹사이트에서 소리는 일단 모두 빼주세요"): 소리를 내는 엔진을 만들지 않아
+ * 아무 소리도 나지 않고 음원 파일도 받지 않는다. 소리 자리·시간표의 코드와 음원은 그대로 두었다. 다시 켜려면 true로 바꾸고
+ * `tests/soundPlay.test.ts`의 꺼짐 단언을 고친다
+ */
+export const SOUND_ON = false
+
 /** 전체 음량. 소리 전체를 키우거나 줄일 때는 이 값 하나만 고친다 */
 export const MASTER_GAIN = 0.5
 

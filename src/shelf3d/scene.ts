@@ -65,7 +65,26 @@ import {
   type Spring,
   type SweepPlan,
 } from './motion'
-import type { SceneOptions, ScenePage, ScenePointer, SceneState, ShelfSceneHandle, Stage } from './sceneTypes'
+import {
+  JUKEBOX_FLIGHT,
+  jukeboxCoverPose,
+  jukeboxEyeRaise,
+  jukeboxFlightMix,
+  jukeboxFlightTravel,
+  jukeboxFlightMs,
+  jukeboxFlightPose,
+  jukeboxLiftPose,
+  jukeboxRowSink,
+  jukeboxSeen,
+  jukeboxShiftFor,
+  jukeboxSpinEase,
+  pageViewOf,
+  raisedPose,
+  stageOnlyGrewUp,
+  tweenAt,
+  type Tween,
+} from './jukeboxMotion'
+import type { SceneJukebox, SceneOptions, ScenePage, ScenePointer, SceneState, ShelfSceneHandle, Stage } from './sceneTypes'
 import { createWarmQueue } from './warm'
 
 /** 포인터 반응(뽑힘·기울임)이 자리를 잡는 시간(초). CSS 서가의 --hover-move 420ms */
@@ -206,11 +225,28 @@ type PageTransition =
       outgoing: number | null
       outFrom: Pose6 | null
     }
+  | {
+      /**
+       * 웰컴의 주크박스에서 뽑힌 책이 책 페이지의 떠 있는 자리로 날아간다(`out`) / 날아서 앞표지 상자로 돌아온다(`in`).
+       * 길은 `jukeboxMotion.ts`의 `jukeboxFlightPose`(돌아올 때는 거울), 아래의 줄은 가라앉고 올라온다(`jukeboxRowSink`)
+       */
+      kind: 'juke'
+      dir: 'out' | 'in'
+      at: number
+      featured: number
+      /** `out`: 떠나는 순간의 자세(앞표지 상자) / `in`: 떠 있던 자세(자리는 지금 장면의 떠 있는 자리, 도는 각은 포인터를 따라 돈 그대로) */
+      from: Pose6
+      /** 앞표지 상자(캔버스 px): `in`에서 책이 놓일 자리 */
+      cover: { left: number; top: number; width: number; height: number } | null
+      /** `out`: 떠나는 순간 화면에 있던 줄의 책들의 자세(없으면 그리지 않는다). `in`에서는 쓰지 않는다 */
+      row: (Pose6 | null)[]
+    }
 
 const TRANSITION_MS = {
   open: PAGE_OPEN.total,
   close: PAGE_CLOSE.total,
   turn: PAGE_TURN.total,
+  juke: jukeboxFlightMs(),
 }
 
 const spring = (x = 0): Spring => ({ x, v: 0 })
@@ -494,6 +530,8 @@ export function createShelfScene({ canvas, books, colors, initial, page: initial
   /** 책 페이지의 모습이 들어와 있는 정도(0 = 서가, 1 = 책 페이지). 그림자와 바닥이 따른다 */
   let pageMix = page.open ? 1 : 0
   let appliedMix = -1
+  /** 카메라에 넣어 둔 눈 올림(px. `jukeboxEyeRaise`): 주크박스의 뽑힌 책이 책 페이지를 오가는 동안에만 0이 아니다 */
+  let appliedEye = 0
   let pagePointer: { x: number; y: number } | null = null
   /** 떠 있는 책: 뒤표지를 보이려 도는 각, 포인터를 따라 도는 각 */
   let flip = spring(page.side === 'back' ? Math.PI : 0)
@@ -501,6 +539,31 @@ export function createShelfScene({ canvas, books, colors, initial, page: initial
   let pagePitch = spring()
   /** 펼친 책(책 페이지에서 책을 눌러 펼쳤을 때): 어느 책의 것인가와 그 낱장들 */
   let reader: { index: number; r: BookReader } | null = null
+  // 웰컴의 주크박스(`sceneTypes.ts`의 `SceneJukebox`, 계산은 `jukeboxMotion.ts`)
+  let jukebox: SceneJukebox | null = null
+  /** 웰컴의 줄(전부 책등, 1권이 왼쪽 여백)의 자리: 줄을 미는 양을 여기서 잰다. 줄의 시작 자리를 모르면 null */
+  let lineSlots: BookSlot[] | null = null
+  /** 줄을 민 양(px, 오른쪽이 +): 모든 책의 가로 자리에 더한다. 주크박스가 없으면 0 */
+  let shift = 0
+  /** 줄이 밀리는 움직임(정해진 시간, 예시의 SPIN_EASE). 멈춰 있으면 null */
+  let spin: Tween | null = null
+  /**
+   * 뽑힌 책: 올라오는 중이거나 올라와 있고(`up`: 줄의 자세 → 상자의 자세), 줄로 돌아가는 중이다(`down`: 떠난 자세 `from` → 줄의 자세).
+   * `at`은 시작한 뒤 흐른 시간(ms), `split`은 두 단계 가운데 첫 단계가 끝나는 진행(0~1: 올라올 때는 다 뽑혀 올라온 때,
+   * 돌아갈 때는 책등으로 다 돌아선 때). 줄에 다 돌아가면 null
+   */
+  let lift: {
+    index: number
+    dir: 'up' | 'down'
+    at: number
+    ms: number
+    split: number
+    cover: SceneJukebox['cover']
+    from: Pose6 | null
+  } | null = null
+  /** 올라오는 길에서 다 뽑혀 올라온 때의 진행 / 돌아가는 길에서 다 돌아선 때의 진행 */
+  const liftSplit = (j: SceneJukebox) => (j.liftMs > 0 ? j.pullMs / j.liftMs : 0)
+  const dropSplit = (ms: number, sinkMs: number) => (ms > 0 ? 1 - sinkMs / ms : 0)
   let disposed = false
   let raf = 0
   let lastTime = 0
@@ -534,10 +597,23 @@ export function createShelfScene({ canvas, books, colors, initial, page: initial
     const { from, to } = near
     // 웰컴의 줄에서 보이는 책(1권부터)은 늘 들고 있는다
     const lined = (i: number) => line !== null && i >= line.from && i <= line.to
+    // 주크박스: 줄이 밀려 가는 동안 화면에 걸치는 책(지금 자리와 가는 자리, 그 사이)도 받아 둔다
+    const juke = jukeboxRange()
+    const juked = (i: number, margin: number) => juke !== null && i >= juke.from - margin && i <= juke.to + margin
     for (let i = 0; i < books.length; i++) {
-      if ((i >= from && i <= to) || lined(i)) void entries[i].model.loadTextures()
-      else if (i < from - KEEP_MARGIN || i > to + KEEP_MARGIN) entries[i].model.disposeTextures()
+      if ((i >= from && i <= to) || lined(i) || juked(i, LOAD_MARGIN)) void entries[i].model.loadTextures()
+      else if ((i < from - KEEP_MARGIN || i > to + KEEP_MARGIN) && !juked(i, KEEP_MARGIN)) entries[i].model.disposeTextures()
     }
+  }
+
+  /** 주크박스가 도는 동안 화면에 걸치는 책의 범위: 지금 민 자리에서 보이는 책부터 가는 자리에서 보이는 책까지. 없으면 null */
+  function jukeboxRange() {
+    if (!stage || !lineSlots || (!jukebox && shift === 0)) return null
+    const half = rowSeenHalf(stage.width / 2, stage.bookHeight)
+    const now = jukeboxSeen(lineSlots, shift, half)
+    const then = jukeboxSeen(lineSlots, spin ? spin.to : shift, half)
+    if (!now || !then) return now ?? then
+    return { from: Math.min(now.from, then.from), to: Math.max(now.to, then.to) }
   }
 
   // ── 배치 ─────────────────────────────────────────────
@@ -566,7 +642,11 @@ export function createShelfScene({ canvas, books, colors, initial, page: initial
 
   // ── 책 페이지 ────────────────────────────────────────
   /** 떠 있는 자리(쉬는 자세). 포인터·뒤표지로 도는 각은 따로 더한다 */
-  const floatPose = (i: number): Pose6 => pagePose(stage!, books[i].coverAspect)
+  // 자리는 책 페이지의 틀(넓히지 않은 캔버스)의 치수로 정한다(`pageViewOf`·`raisedPose`): 주크박스가 캔버스를 위로 넓혀 둔
+  // 동안에도 화면의 같은 점이다
+  const floatPose = (i: number): Pose6 => raisedPose(stage!, pagePose(pageViewOf(stage!), books[i].coverAspect))
+  /** 펼친 책의 자리 */
+  const openPose = (i: number): Pose6 => raisedPose(stage!, spreadPose(pageViewOf(stage!), books[i].coverAspect))
   /** 서가에 놓인 자세(가운데 책이면 쉬는 자세로 돌아 있다) */
   const shelfPose = (i: number): Pose6 => ({
     x: targets[i].x,
@@ -625,7 +705,7 @@ export function createShelfScene({ canvas, books, colors, initial, page: initial
     if (pageMix === appliedMix) return
     appliedMix = pageMix
     const L = LIGHTING
-    floorUniforms.uOpacity.value = L.floorShadow * (1 - pageMix)
+    floorUniforms.uOpacity.value = LIGHTING.floorShadow * (1 - pageMix)
     floor.visible = pageMix < 1
     wallMaterial.opacity = L.page.shadow * pageMix
     wall.visible = pageMix > 0
@@ -635,13 +715,18 @@ export function createShelfScene({ canvas, books, colors, initial, page: initial
     pageLight.castShadow = pageShadowOn(pageMix)
   }
 
-  /** 벽과 책 페이지 조명을 떠 있는 책의 자리에 맞춘다 */
-  function placePage() {
+  /**
+   * 벽과 책 페이지 조명을 떠 있는 책의 자리에 맞춘다. `flying`을 주면 조명과 그림자 상자는 그 자세(주크박스에서 날아가는·돌아오는
+   * 책)를 따라간다: 조명을 떠 있는 자리에 둔 채 멀리 있는 책을 비추면 그림자 상자 밖이라 벽에 엉뚱한 그림자가 진다
+   * (2026-12-07 화면 확인에서 찾았다). 벽은 늘 떠 있는 자리의 뒤다
+   */
+  function placePage(flying: Pose6 | null = null) {
     if (!stage) return
     const H = stage.bookHeight
     const L = LIGHTING.page
-    const at = floatPose(state.index)
-    const wallZ = at.z - H * L.wall
+    const rest = floatPose(state.index)
+    const at = flying ?? rest
+    const wallZ = rest.z - H * L.wall
     wall.position.set(0, 0, wallZ)
     wall.scale.set(stage.width * 4 + H * 8, stage.height * 4 + H * 8, 1)
     pageLight.position.set(at.x + L.position[0] * H * 2, at.y + L.position[1] * H * 2, at.z + L.position[2] * H * 2)
@@ -649,7 +734,7 @@ export function createShelfScene({ canvas, books, colors, initial, page: initial
     pageLight.target.updateMatrixWorld()
     // 책이 어느 쪽으로 돌아도 들어가는 상자(책 높이의 ±0.72) + 벽까지. 펼친 책의 자리까지 넣는다
     const half = H * 0.72
-    const spread = spreadPose(stage, books[state.index].coverAspect)
+    const spread = openPose(state.index)
     fitShadowBox(
       pageLight,
       // 왼쪽은 젖힌 표지의 바깥 끝까지(펼친 책의 왼쪽 면도 그림자를 드리운다)
@@ -695,9 +780,24 @@ export function createShelfScene({ canvas, books, colors, initial, page: initial
     pagePitch = spring()
   }
 
+  /** 주크박스를 움직임 없이 지금의 모습으로 바로 놓는다: 줄은 고른 책이 뽑는 자리에 온 채로, 뽑힌 책은 다 올라온 채로 */
+  function snapJukebox() {
+    spin = null
+    if (!stage || !lineSlots || !jukebox) {
+      shift = 0
+      lift = null
+      return
+    }
+    shift = jukeboxShiftFor(lineSlots, jukebox.index, jukebox.slotX, stage.width)
+    lift = jukebox.lifted
+      ? { index: jukebox.index, dir: 'up', at: jukebox.liftMs, ms: jukebox.liftMs, split: liftSplit(jukebox), cover: jukebox.cover, from: null }
+      : null
+  }
+
   /** 움직임 없이 지금의 목표 자리에 바로 놓는다 */
   function snap() {
     settlePage()
+    snapJukebox()
     entries.forEach((e, i) => {
       const t = targets[i]
       if (!t) return
@@ -771,22 +871,28 @@ export function createShelfScene({ canvas, books, colors, initial, page: initial
     invalidate()
   }
 
-  function setStage(next: Stage) {
-    stage = next
-    const H = next.bookHeight
-    appliedRatio = 0
-    applyResolution()
+  /**
+   * 주크박스의 뽑힌 책이 책 페이지를 오가는 동안 눈을 올려 둔 정도(0~1): 날아가는 만큼 올리고, 닿아서 틀이 바뀌기를 기다리는
+   * 동안에는 다 올려 둔다. 그 밖에는 0
+   */
+  function eyeGain(): number {
+    if (transition?.kind === 'juke') return jukeboxFlightTravel(transition.dir === 'out' ? transition.at : TRANSITION_MS.juke - transition.at)
+    return page.open && page.jukebox ? 1 : 0
+  }
 
-    // 카메라: (0, eyeLift, 2.6H)에서 −z를 본다. z=0 평면이 CSS px와 1:1인 비대칭 절두체
-    const distance = H * PERSPECTIVE
+  /** 카메라: (0, eyeLift, 2.6H)에서 −z를 본다. z=0 평면이 CSS px와 1:1인 비대칭 절두체. 눈 올림은 `jukeboxEyeRaise` */
+  function applyCamera() {
+    if (!stage) return
+    const distance = stage.bookHeight * PERSPECTIVE
     const near = distance * 0.1
     const far = distance * 4
-    const eyeLift = H * EYE_LIFT
+    appliedEye = jukeboxEyeRaise(stage, eyeGain())
+    const eyeLift = stage.bookHeight * EYE_LIFT + appliedEye
     const f = cameraFrustum({
-      viewportWidth: next.width,
-      viewportHeight: next.height,
+      viewportWidth: stage.width,
+      viewportHeight: stage.height,
       distance,
-      centreY: next.centreY,
+      centreY: stage.centreY,
       eyeLift,
       near,
     })
@@ -795,6 +901,16 @@ export function createShelfScene({ canvas, books, colors, initial, page: initial
     camera.updateMatrixWorld()
     camera.projectionMatrix.makePerspective(f.left, f.right, f.top, f.bottom, near, far)
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
+  }
+
+  function setStage(next: Stage) {
+    const prev = stage
+    stage = next
+    const H = next.bookHeight
+    appliedRatio = 0
+    applyResolution()
+
+    applyCamera()
 
     // 모형은 책 높이가 1이다: 폭과 두께는 모형이 제 비율로 갖고 있다
     for (const e of entries) e.model.group.scale.setScalar(H)
@@ -806,6 +922,30 @@ export function createShelfScene({ canvas, books, colors, initial, page: initial
     floorUniforms.uFade.value.set(depth, depth * FLOOR_SHADOW.frontFade, floorBack)
     floor.position.set(0, -H / 2, (depth - floorBack) / 2)
     floor.scale.set(next.width + H * 2, depth + floorBack, 1)
+    lineSlots =
+      next.lineupLeft === undefined ? null : computeShelfLayout(books, 0, { bookHeight: H, gap: next.gap, lineupLeft: next.lineupLeft })
+
+    // 캔버스의 위쪽만 늘거나 줄었다(주크박스가 책이 올라올 자리까지 넓히고 거둔다: `Shelf3D`의 `raise`): 책의 자리와 크기는
+    // 화면에서 그대로다. 움직이던 것(줄이 풀리고 책이 펼쳐지는 중일 수 있다)을 멈춰 세우지 않고 카메라와 캔버스 크기만 맞춘다
+    // 판정은 `jukeboxMotion.ts`의 `stageOnlyGrewUp`(1px 미만의 반올림 차이와 치수가 그대로인 채 다시 불린 것도 견딘다:
+    // 그것으로 `snap()`이 불리면 도는 줄이 한 프레임에 도착 자리로 건너뛴다)
+    if (stageOnlyGrewUp(prev, next)) {
+      const resized = prev !== null && Math.abs(next.height - prev.height) >= 1
+      // 뽑힌 책이 날아가 닿은 뒤(또는 돌아가기 직전에) 화면 틀이 바뀌었다: 아직 날고 있었으면(가려진 탭처럼 장면의 시간이
+      // 화면의 타이머보다 늦었다) 닿은 것으로 친다. 틀이 바뀐 뒤에 옛 좌표의 자세가 남지 않는다
+      if (resized && transition?.kind === 'juke') {
+        transition = null
+        pageMix = page.open ? 1 : 0
+      }
+      placePage()
+      // 캔버스의 크기를 바꾸면 그려 둔 것이 지워진다: 같은 틱에 다시 그려 빈 프레임이 끼지 않게 한다(`setActive`와 같은 처리)
+      if (resized && active && targets.length > 0) {
+        advance(0)
+        render()
+      }
+      invalidate()
+      return
+    }
 
     retarget()
     snap()
@@ -837,12 +977,29 @@ export function createShelfScene({ canvas, books, colors, initial, page: initial
       else moving = true
     }
     const limit = stage.width / 2 + H
+    // 주크박스: 줄이 밀리고, 뽑힌 책이 올라오거나 돌아간다
+    if (spin) {
+      spin.at += dt * 1000
+      shift = tweenAt(spin, jukeboxSpinEase)
+      if (spin.at >= spin.ms) spin = null
+      else moving = true
+    }
+    if (lift && lift.at < lift.ms) {
+      lift.at = Math.min(lift.ms, lift.at + dt * 1000)
+      moving = true
+    }
+    const up = lift
     // 책 페이지의 전환과 떠 있는 책
     const tr = transition
     if (tr) {
       tr.at += dt * 1000
       moving = true
-      pageMix = tr.kind === 'turn' ? 1 : pageAmount(tr.kind, tr.at)
+      pageMix =
+        tr.kind === 'turn'
+          ? 1
+          : tr.kind === 'juke'
+            ? jukeboxFlightMix(tr.dir === 'out' ? tr.at : TRANSITION_MS.juke - tr.at)
+            : pageAmount(tr.kind, tr.at)
     } else if (page.open) {
       const turn = pagePointerTurn(pagePointer)
       flip = step(flip, page.side === 'back' ? Math.PI : 0, flipOmega, angEps)
@@ -879,9 +1036,42 @@ export function createShelfScene({ canvas, books, colors, initial, page: initial
         pitch: e.pitch.x,
         roll: 0,
       }
+      // 주크박스: 줄 전체가 민 양만큼 옆으로 가 있다
+      if (shift !== 0) pose.x += shift
       // 화면에서 먼 책은 그리지 않는다(그림자가 화면 안으로 드리울 수 있는 만큼은 남긴다)
       let visible = Math.abs(pose.x) < limit
-      if (tr?.kind === 'open' || tr?.kind === 'close') {
+      if (up && i === up.index && !tr && !page.open) {
+        // 뽑힌 책: 줄의 자세(책등)에서 곧게 위로 다 뽑혀 올라온 뒤 돌며 앞표지가 상자에 놓이고, 돌아갈 때는 떠난 자세에서
+        // 책등으로 다 돌아선 뒤 줄의 자세로 내려간다(줄이 움직이면 따라간다)
+        const p = up.ms > 0 ? up.at / up.ms : 1
+        const steps = { bookHeight: H, split: up.split }
+        pose =
+          up.dir === 'up'
+            ? jukeboxLiftPose(pose, jukeboxCoverPose(stage!, up.cover, books[i]), p, 'up', steps)
+            : jukeboxLiftPose(up.from ?? pose, pose, p, 'down', steps)
+        visible = true
+      }
+      if (tr?.kind === 'juke') {
+        // 주크박스의 뽑힌 책 ↔ 책 페이지: 그 책만 날고, 아래의 줄은 가라앉는다 / 올라온다
+        if (i === tr.featured) {
+          const box = tr.cover
+          pose =
+            tr.dir === 'out'
+              ? jukeboxFlightPose(tr.from, floatPose(i), tr.at, H)
+              : jukeboxFlightPose(box ? jukeboxCoverPose(stage!, box, books[i]) : pose, tr.from, TRANSITION_MS.juke - tr.at, H)
+          visible = true
+          // 벽의 그림자를 만드는 조명이 나는 책을 따라간다(책 페이지의 모습이 들어와 있는 동안에만 그려진다)
+          if (pageMix > 0) placePage(pose)
+        } else {
+          const sink = jukeboxRowSink(tr.at, tr.dir)
+          // 떠날 때는 떠나는 순간의 자세에서, 돌아올 때는 줄의 제자리에서 그만큼 내려가 있다. 다 가라앉은 책은 그리지 않는다
+          const base = tr.dir === 'out' ? tr.row[i] : visible ? pose : null
+          if (base && sink < 1) {
+            pose = { ...base, y: base.y - H * JUKEBOX_FLIGHT.sink * sink }
+            visible = true
+          } else visible = false
+        }
+      } else if (tr?.kind === 'open' || tr?.kind === 'close') {
         const opening = tr.kind === 'open'
         if (i === tr.featured) {
           pose = opening ? pickUpPose(tr.from, floatPose(i), tr.at, H) : returnPose(tr.from, shelfPose(i), tr.at)
@@ -910,10 +1100,10 @@ export function createShelfScene({ canvas, books, colors, initial, page: initial
         // 책 페이지 사이: 보던 책은 왼쪽으로 나가고, 새 책은 왼쪽에서 들어온다
         if (i === tr.incoming) {
           const at = floatPose(i)
-          pose = turnEnterPose(at, pageOffLeft(stage!, at, books[i].coverAspect), tr.at)
+          pose = turnEnterPose(at, pageOffLeft(pageViewOf(stage!), at, books[i].coverAspect), tr.at)
           visible = tr.at > PAGE_TURN.enterAt
         } else if (i === tr.outgoing && tr.outFrom) {
-          pose = turnExitPose(tr.outFrom, pageOffLeft(stage!, tr.outFrom, books[i].coverAspect), tr.at)
+          pose = turnExitPose(tr.outFrom, pageOffLeft(pageViewOf(stage!), tr.outFrom, books[i].coverAspect), tr.at)
           visible = tr.at < PAGE_TURN.exit
         } else visible = false
       } else if (page.open) {
@@ -922,7 +1112,7 @@ export function createShelfScene({ canvas, books, colors, initial, page: initial
         if (visible) {
           // 펼친 정도만큼 펼친 책의 자리로 옮겨 가 정면을 향하고, 포인터를 덜 따른다
           const o = reader?.index === i ? reader.r.openness : 0
-          const at = o > 0 ? mixPose(floatPose(i), spreadPose(stage!, books[i].coverAspect), o) : floatPose(i)
+          const at = o > 0 ? mixPose(floatPose(i), openPose(i), o) : floatPose(i)
           const follow = 1 - (1 - PAGE_SPREAD.pointer) * o
           pose = {
             ...at,
@@ -955,12 +1145,20 @@ export function createShelfScene({ canvas, books, colors, initial, page: initial
       }
     })
     floorUniforms.uCount.value = shadows
+    // 줄에 다 돌아간 책은 다시 줄의 책이다
+    if (lift && lift.dir === 'down' && lift.at >= lift.ms) lift = null
     if (tr && tr.at >= TRANSITION_MS[tr.kind]) {
       // 전환이 끝났다: 마지막 자세가 곧 머무는 자세다
       transition = null
       pageMix = page.open ? 1 : 0
+      // 주크박스에서 날아온 책이 닿았다: 따라가던 조명을 떠 있는 자리에 놓는다
+      if (tr.kind === 'juke') placePage()
     }
     applyPageMix()
+    // 주크박스에서 나는 책은 줄에서 멀리(넓힌 캔버스의 위쪽에) 있다: 서가 조명의 그림자가 그 책에서 벽으로 길게 드리워
+    // 벽에 엉뚱한 띠가 생긴다(2026-12-07 화면 확인에서 찾았다). 벽이 보이는 동안에는 서가 조명의 그림자를 끈다
+    if (tr?.kind === 'juke' && pageMix > 0) keys.forEach((light) => (light.shadow.intensity = 0))
+    if (jukeboxEyeRaise(stage, eyeGain()) !== appliedEye) applyCamera()
     return moving
   }
 
@@ -1063,6 +1261,58 @@ export function createShelfScene({ canvas, books, colors, initial, page: initial
     })
   }
 
+  /** 뽑혀 있는 책을 줄로 돌려보낸다: 지금의 자세에서 `ms` 동안(끝의 `sinkMs`는 책등으로 다 돌아선 뒤 줄로 내려가는 시간) */
+  function dropLifted(ms: number, sinkMs: number) {
+    if (!lift || lift.dir === 'down') return
+    lift = { ...lift, dir: 'down', at: 0, ms, split: dropSplit(ms, sinkMs), from: entries[lift.index].pose }
+  }
+
+  /**
+   * 웰컴의 주크박스(`SceneJukebox`). 고른 책이 바뀌면 줄이 그 책을 뽑는 자리에 두는 데까지 `spinMs` 동안 밀리고(예시의 SPIN_EASE),
+   * `lifted`가 켜지면 그 책이 줄 위로 다 뽑혀 올라온 뒤 돌며 앞표지가 상자에 놓이고, 꺼지면 책등으로 돌아선 뒤 줄로 돌아간다.
+   * null이면 거둔다(웰컴을 떠났다): 바로 멈추고, 뽑힌 책은 줄로 돌아가고, 줄은 민 양을 책마다의 자리에 내려놓아 평소의
+   * 움직임(스프링)으로 제자리에 돌아간다. 그래서 이어지는 줄 풀기(`setState`의 `lineup` 꺼짐)는 밀려 있던 그 자리에서 시작한다
+   */
+  function setJukebox(next: SceneJukebox | null) {
+    const was = jukebox
+    jukebox = next
+    // 치수를 받기 전이거나 보이지 않는 동안: 움직임 없이 그 모습으로 둔다(치수를 받을 때·보이게 될 때 `snap`이 맞춘다)
+    if (!stage || !lineSlots || targets.length === 0 || !active) {
+      snapJukebox()
+      return
+    }
+    // 책 페이지가 열려 있는 동안(뽑힌 책이 날아가 닿은 뒤 거둔다 / 돌아오기 직전에 그 책을 뽑힌 책으로 놓는다): 서가는 보이지
+    // 않으니 움직임 없이 그 모습으로 놓는다. 줄이 밀리는 회전과 뽑히는 걸음이 돌지 않고, 이어지는 `setPage`가 거기서 출발한다
+    if (page.open) {
+      snapJukebox()
+      syncTextures()
+      invalidate()
+      return
+    }
+    if (!next) {
+      if (!was && shift === 0 && !lift) return
+      dropLifted(was?.dropMs ?? 0, was?.sinkMs ?? 0)
+      spin = null
+      if (shift !== 0) {
+        for (const e of entries) e.x = { x: e.x.x + shift, v: e.x.v }
+        shift = 0
+        // 먼 책을 보이던 줄: 사이의 책을 모두 지나가게 하지 않고 건너뛴다(줄을 서고 풀 때와 같다)
+        rowJump()
+      }
+      invalidate()
+      return
+    }
+    const to = jukeboxShiftFor(lineSlots, next.index, next.slotX, stage.width)
+    if (to !== (spin ? spin.to : shift)) spin = { from: shift, to, at: 0, ms: next.spinMs }
+    if (next.lifted) {
+      if (!lift || lift.index !== next.index || lift.dir !== 'up') {
+        lift = { index: next.index, dir: 'up', at: 0, ms: next.liftMs, split: liftSplit(next), cover: next.cover, from: null }
+      } else lift.cover = next.cover
+    } else dropLifted(next.dropMs, next.sinkMs)
+    syncTextures()
+    invalidate()
+  }
+
   /** 책 페이지 사이: 보던 책(from)이 나가고 지금의 가운데 책이 들어온다 */
   function turnPage(from: number) {
     dropReader()
@@ -1080,6 +1330,64 @@ export function createShelfScene({ canvas, books, colors, initial, page: initial
     flip = spring()
     pageYaw = spring()
     pagePitch = spring()
+  }
+
+  /**
+   * 주크박스의 뽑힌 책과 책 페이지 사이의 전환을 시작한다(`ScenePage.jukebox`). 시작했으면 true, 뽑힌 책이 그 책이 아니면
+   * (주크박스가 꺼져 있다, 다른 책이 뽑혀 있다) false: 평소의 열기·닫기로 간다.
+   * - 열 때: 같은 묶음에서 먼저 온 `setState`가 줄을 풀어 스프링의 목표를 바꿨지만, 책들의 지난 프레임의 자세(`pose`)는 화면
+   *   그대로다. 뽑힌 책은 그 자세에서 날아가고, 줄의 책들은 그 자세에서 가라앉는다. 그 뒤 서가는 보이지 않는 채로 제자리에 놓는다
+   * - 닫을 때: 먼저 온 `setJukebox`가 그 책을 뽑힌 책으로 놓아 두었다(줄은 그 책이 뽑는 자리에 오게 밀려 있다). 떠 있던 책은
+   *   포인터를 따라 돈 자세 그대로 출발해 앞표지 상자에 놓인다. 날아가던 도중에 닫혔으면 온 길을 그 자리에서 되짚는다
+   */
+  function startJukeFlight(open: boolean, featured: number): boolean {
+    if (!stage) return false
+    if (open) {
+      if (!lift || lift.dir !== 'up' || lift.index !== featured) return false
+      const from = entries[featured].pose ?? jukeboxCoverPose(stage, lift.cover, books[featured])
+      const row = entries.map((e, i) => (i !== featured && e.model.group.visible ? e.pose : null))
+      const cover = lift.cover
+      pointer = { hoverIndex: null, tilt: null }
+      retarget()
+      snapShelf()
+      rise = null
+      lift = null
+      spin = null
+      shift = 0
+      transition = { kind: 'juke', dir: 'out', at: 0, featured, from, cover, row }
+    } else {
+      if (!jukebox || !jukebox.lifted || jukebox.index !== featured || !lineSlots) return false
+      const running = transition?.kind === 'juke' && transition.dir === 'out' ? transition : null
+      const was = entries[featured].pose
+      const float = floatPose(featured)
+      // 줄은 그 책이 뽑는 자리에 온 채로, 그 책은 다 올라온 채로 놓는다(전환이 끝나면 그 모습이 이어진다)
+      pointer = { hoverIndex: null, tilt: null }
+      retarget()
+      snapShelf()
+      snapJukebox()
+      rise = null
+      // 자리는 지금 장면의 떠 있는 자리(틀이 바뀌며 캔버스가 넓혀졌어도 화면의 같은 점), 도는 각은 보이던 그대로
+      const from = running || !was ? float : { ...float, yaw: was.yaw, pitch: was.pitch, roll: was.roll }
+      transition = {
+        kind: 'juke',
+        dir: 'in',
+        at: running ? Math.max(0, TRANSITION_MS.juke - running.at) : 0,
+        featured,
+        from,
+        cover: jukebox.cover,
+        row: [],
+      }
+    }
+    flip = spring()
+    pageYaw = spring()
+    pagePitch = spring()
+    // 벽과 책 페이지의 조명을 이 책의 떠 있는 자리에 맞춰 둔다(넓힌 캔버스에서 가운데 책이 바뀌었다): 틀이 바뀔 때 다시
+    // 맞추면 그림자의 가장자리가 그 순간 조금 옮겨 간다
+    placePage()
+    void entries[featured].model.loadTextures()
+    syncTextures()
+    invalidate()
+    return true
   }
 
   function setPage(next: ScenePage) {
@@ -1110,6 +1418,7 @@ export function createShelfScene({ canvas, books, colors, initial, page: initial
       return
     }
     const featured = state.index
+    if (next.jukebox && startJukeFlight(next.open, featured)) return
     const from = entries[featured].pose ?? shelfPose(featured)
     // 서가는 제자리에 멈춰 선 채로 쓸려 나간다 / 돌아온다(포인터로 뽑힌 책, 놓이는 움직임은 정리한다)
     pointer = { hoverIndex: null, tilt: null }
@@ -1141,7 +1450,7 @@ export function createShelfScene({ canvas, books, colors, initial, page: initial
     invalidate()
   }
 
-  function setActive(next: boolean) {
+  function setActive(next: boolean, still = false) {
     if (next === active) return
     active = next
     if (!active) {
@@ -1153,7 +1462,7 @@ export function createShelfScene({ canvas, books, colors, initial, page: initial
     // 서가 화면에 들어섰다: 책은 제자리에서(미끄러지지 않고) 아래에서 올라온다. 가운데부터 차례로
     // (책 페이지가 열린 채로 들어섰다면 책은 이미 떠 있다)
     snap()
-    rise = page.open ? null : { at: 0, from: state.index }
+    rise = page.open || still ? null : { at: 0, from: state.index }
     if (stage) {
       // 지난번에 그려 둔 화면이 한 프레임 보이지 않게 바로 그린다
       advance(0)
@@ -1204,6 +1513,7 @@ export function createShelfScene({ canvas, books, colors, initial, page: initial
     setPointer,
     setPage,
     setPagePointer,
+    setJukebox,
     setActive,
     restore,
     dispose,
@@ -1232,11 +1542,22 @@ export function createShelfScene({ canvas, books, colors, initial, page: initial
         return {
           open: page.open,
           side: page.side,
-          transition: transition ? { kind: transition.kind, at: Math.round(transition.at) } : null,
+          transition: transition
+            ? { kind: transition.kind, at: Math.round(transition.at), ...(transition.kind === 'juke' && { dir: transition.dir }) }
+            : null,
           mix: Math.round(pageMix * 1000) / 1000,
           flipDeg: Math.round(((flip.x * 180) / Math.PI) * 10) / 10,
           spread: page.spread ?? 0,
           openness: reader ? Math.round(reader.r.openness * 1000) / 1000 : 0,
+        }
+      },
+      /** 주크박스: 줄을 민 양(px), 밀리는 중인가, 뽑힌 책(순번·방향·진행 0~1) */
+      get jukebox() {
+        return {
+          on: jukebox !== null,
+          shift: Math.round(shift * 10) / 10,
+          spinning: spin !== null,
+          lift: lift ? { index: lift.index, dir: lift.dir, progress: lift.ms > 0 ? Math.round((lift.at / lift.ms) * 1000) / 1000 : 1 } : null,
         }
       },
       /** 그림을 떼고 흰 책으로 그린다(조명만 재 볼 때). false로 되돌린다 */

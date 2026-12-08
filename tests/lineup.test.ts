@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { LINEUP, lineupLeftFor, lineupSlideMs, pagePadFor, rowAfter, rowMotion, type Row } from '../src/intro/lineup'
+import { LINEUP, isLinedUp, lineupLeftFor, lineupSlideMs, pagePadFor, rowAfter, rowMotion, type Row } from '../src/intro/lineup'
 import { placeTotalMs } from '../src/shelf3d/motion'
 
 const at = (screen: Row['screen'], phase: Row['phase'], extra: Partial<Row> = {}): Row => ({
@@ -154,5 +154,30 @@ describe('박자', () => {
     expect(LINEUP.lineAt + LINEUP.backMs).toBeLessThanOrEqual(arrive)
     // 화면 전환 뒤의 휠 잠금(860ms)을 넘기지 않는다
     expect(arrive).toBeLessThanOrEqual(860)
+  })
+})
+
+describe('저자 화면(2026-12-04): 서가에서 내려가면 가운데 책이 다시 꽂힌다', () => {
+  const shelf = rowAfter(null, { screen: 'shelf', book: false, index: 4 })
+
+  it('서가 → 저자 화면: 신간 소개로 갈 때처럼 꽂히고(화면 전환은 조금 늦게) 줄을 선다', () => {
+    expect(isLinedUp('authors')).toBe(true)
+    // 사이트 소개(2026-12-08)는 저자 화면이 조금 더 올라간 것이다: 줄은 그대로다(책이 다시 펼쳐지지 않는다)
+    expect(isLinedUp('about')).toBe(true)
+    expect(isLinedUp('shelf')).toBe(false)
+    expect(isLinedUp('fields')).toBe(false)
+    const row = rowAfter(shelf, { screen: 'authors', book: false })
+    expect(row).toMatchObject({ phase: 'tuck', delayed: true, index: 4 })
+    expect(rowMotion(row.phase, 4, 48)).toMatchObject({ closed: true })
+  })
+
+  it('저자 화면 → 서가: 줄이 밀리며 그 책이 펼쳐진다', () => {
+    const authors = { ...rowAfter(shelf, { screen: 'authors', book: false }), phase: 'line' as const }
+    expect(rowAfter(authors, { screen: 'shelf', book: false }).phase).toBe('slide')
+  })
+
+  it('학제별 분류 → 저자 화면: 꽂히는 단계 없이 줄을 선 모습이다', () => {
+    const fields = rowAfter(shelf, { screen: 'fields', book: false })
+    expect(rowAfter(fields, { screen: 'authors', book: false })).toMatchObject({ phase: 'line', delayed: false })
   })
 })

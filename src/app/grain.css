@@ -1,0 +1,27 @@
+/*
+ * 종이 질감(`data/grain.ts`. 사이트에는 fine이 켜져 있고 soft는 개발 서버의 `?grain=soft`로만 본다). App이 .app에 data-grain="soft|fine"를 단다. 요소는 더하지 않는다.
+ * 바탕을 칠하는 면마다 그 바탕색 위에 종이의 결(옅은 얼룩과 고운 알갱이의 그림)을 얹는다.
+ * 쓰는 것은 미리 구운 `assets/paper-grain-*.webp`다(화면 배율 1배용과 2배용 `-2x`. 같은 이름의 .svg는 굽는 원본: 필터가 든 SVG를
+ * 그대로 쓰면 그 면을 다시 칠할 때 필터를 다시 계산할 수 있어 렉의 유력한 원인으로 보았다. `scripts/bakeGrain.py`). 얹는 곳:
+ * 앱 바탕(책 페이지의 대표색), 헤더, 인트로, 서가(그 위에 바탕 없이 겹쳐 놓이는 분류로 보기에는 따로 얹지 않는다. 2026-12-08), 문장 카드(둘레의 종이색과 카드의 색면), 전체 메뉴, 책 정보.
+ * 책 페이지의 글 칸(책 소개가 놓이는 오른쪽 종이 `.bookpage__sheet`)에는 얹지 않는다(편집자 요청).
+ * 그림은 바탕을 칠하지 않아 어떤 색 위에서도 그 색이 보이고, 책·사진·글자 위에는 얹지 않는다.
+ * 이 파일의 규칙은 모두 .app[data-grain에서 시작한다: 질감을 얹지 않으면 아무것도 바뀌지 않는다.
+ */
+.app[data-grain='soft'],
+.app[data-grain='soft'] > .header,
+.app[data-grain='soft'] .intro,
+.app[data-grain='soft'] .screen--shelf,
+.app[data-grain='soft'] .menu,
+.app[data-grain='soft'] .detail {
+  background-image: image-set(url('../assets/paper-grain-soft.webp') 1x, url('../assets/paper-grain-soft-2x.webp') 2x);
+}
+
+.app[data-grain='fine'],
+.app[data-grain='fine'] > .header,
+.app[data-grain='fine'] .intro,
+.app[data-grain='fine'] .screen--shelf,
+.app[data-grain='fine'] .menu,
+.app[data-grain='fine'] .detail {
+  background-image: image-set(url('../assets/paper-grain-fine.webp') 1x, url('../assets/paper-grain-fine-2x.webp') 2x);
+}

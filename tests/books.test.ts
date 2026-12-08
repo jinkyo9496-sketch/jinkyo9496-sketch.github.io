@@ -1,11 +1,19 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { books } from '../src/data/books'
+import { books, volumeNo } from '../src/data/books'
 
 const publicDir = resolve(__dirname, '../public')
 
 describe('books data', () => {
+  // 화면에 적는 권 번호: `No.` 없이 숫자만, 한 자리 수는 두 자리로(2026-12-04 편집자 요청)
+  it('writes a volume number as two digits, with no prefix', () => {
+    expect(volumeNo(1)).toBe('01')
+    expect(volumeNo(9)).toBe('09')
+    expect(volumeNo(10)).toBe('10')
+    expect(volumeNo(48)).toBe('48')
+  })
+
   // 권수는 정해 두지 않는다: 신간이 들어오면 늘어난다(docs/신간-추가.md). 47권까지는 이미 나온 책이다
   it('has at least the 47 published volumes', () => {
     expect(books.length).toBeGreaterThanOrEqual(47)

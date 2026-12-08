@@ -15,7 +15,7 @@ dialogProto.close = function close(this: HTMLDialogElement) {
   this.dispatchEvent(new Event('close'))
 }
 
-// jsdom은 영상의 play/pause를 구현하지 않는다(부르면 "Not implemented" 오류를 적는다). 신간 소개의 영상이 부른다.
+// jsdom은 영상의 play/pause를 구현하지 않는다(부르면 "Not implemented" 오류를 적는다). 신간 소개가 영상 파일을 직접 틀던 때의 것이다(지금은 유튜브 임베드라 부르는 곳이 없다).
 const mediaProto = HTMLMediaElement.prototype
 mediaProto.play = function play() {
   return Promise.resolve()

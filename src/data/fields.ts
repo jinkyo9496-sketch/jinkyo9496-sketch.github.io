@@ -37,5 +37,17 @@ const fieldOfNo = new Map(fields.flatMap((field, i) => field.nos.map((no) => [no
 /** 그 권이 속한 학문의 순번(`fields`의 index). 어느 학문에도 없는 번호면 null */
 export const fieldIndexOfBook = (no: number): number | null => fieldOfNo.get(no) ?? null
 
+/**
+ * 그 권이 속한 학문 안에서 한 권 앞(-1)·뒤(1)의 권 번호. 학문에 적힌 순서대로이고 끝에서 처음으로 돈다.
+ * `count`(목록의 권수)보다 큰 번호는 건너뛴다. 어느 학문에도 없는 번호는 그대로 돌려준다.
+ * 분류 보기에서 연 상세 창이 쓴다(2026-12-08. 책 페이지의 같은 규칙은 `app/screen.ts`의 `bookReducer`)
+ */
+export function stepInField(no: number, by: 1 | -1, count: number): number {
+  const field = fieldIndexOfBook(no)
+  const nos = field === null ? [] : fields[field].nos.filter((n) => n <= count)
+  const here = nos.indexOf(no)
+  return here < 0 ? no : nos[(here + by + nos.length) % nos.length]
+}
+
 /** 읽기 도구용 이름: "철학, 5권" */
 export const fieldLabel = (field: Field) => `${field.name}, ${field.nos.length}권`

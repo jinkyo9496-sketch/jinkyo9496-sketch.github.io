@@ -1,7 +1,8 @@
 /*
  * 신간 소개 화면(웰컴 아래, 서가 위. 2026-11-24). 색은 :root 토큰만 쓴다.
  * 웰컴과 같은 자리다: 위는 헤더 높이만큼, 아래는 서가의 책 머리가 비치는 띠(--peek-zone)만큼 비운다.
- * 바탕은 칠하지 않는다(뒤의 웰컴 화면이 종이색이고, 그 로고와 캐치프레이즈는 이 화면에서 거둔다: intro.css).
+ * 바탕은 칠하지 않는다(뒤의 웰컴 화면이 화면의 바탕색 --page-bg를 칠한다: 이 화면에서는 그 책의 책 페이지 바탕색이다.
+ * 웰컴의 로고와 캐치프레이즈는 이 화면에서 거둔다: intro.css). 내용은 그 바탕 위에 바로 놓인다(흰 판 없음).
  * 단계(`data-step`, 박자는 `timeline.ts`)마다 무엇이 보이는지는 Feature.tsx가 `data-state`·`data-on`으로 적고,
  * 여기서는 그 모습과 움직임을 정한다. 시간은 Feature가 넣은 변수(--bubble-in 등), 이징은 --ease-shelf.
  * 움직임은 늘 재생한다(프로젝트 방침).
@@ -16,9 +17,17 @@
 }
 
 /* 내용 자리: 헤더 아래부터 비치는 책 위까지. 안의 치수는 이 자리의 폭·높이에 비례한다(cqw·cqh) */
+/*
+ * 글은 그 책의 바탕색 위에 바로 놓인 먹이다. 옅은 먹(--ink-2)은 책의 색 위에서 읽힌다는 보장이 없어 먹으로 쓴다
+ * (책 페이지의 종이 밖과 같다: bookPage.css)
+ */
 .feature__stage {
+  --ink: var(--shelf-ink);
+  --ink-2: var(--shelf-ink);
+  --rule: var(--shelf-ink);
   position: relative;
   height: 100%;
+  color: var(--ink);
   container-type: size;
 }
 
@@ -43,8 +52,8 @@
   position: absolute;
   top: 50%;
   left: 50%;
-  width: min(100cqw, 1040px);
-  height: min(100cqh, 600px);
+  width: min(100cqw, 1000px);
+  height: min(100cqh, 560px);
   translate: -50% -50%;
   pointer-events: none;
 }
@@ -57,7 +66,7 @@
   border-radius: 50%;
   background: var(--bubble);
   color: var(--paper);
-  font-size: clamp(24px, 2cqw, 30px);
+  font-size: clamp(24px, 1.86cqw, 28px);
   font-weight: 700;
   line-height: 1.3;
   letter-spacing: -0.02em;
@@ -141,7 +150,7 @@
   left: 0;
   margin: 0;
   color: var(--ink);
-  font-size: clamp(28px, 4.2cqw, 64px);
+  font-size: clamp(28px, 3.9cqw, 60px);
   font-weight: 800;
   line-height: 1.3;
   letter-spacing: -0.035em;
@@ -163,6 +172,11 @@
     opacity calc(var(--claim-in, 720ms) * 0.6) linear;
 }
 
+/* '생각의 탄생': 표지의 분홍 별색(2026-12-04, 편집자 요청) */
+.feature__spot {
+  color: var(--spot-pink);
+}
+
 /* 목업이 들어오면 위로 조금 물러나며 사라진다 */
 .feature__claim[data-state='out'] {
   opacity: 0;
@@ -176,14 +190,23 @@
  * ── 목업 · 글 · 영상의 줄 ────────────────────────────────────
  * 셋이 한 줄로 가운데에 모여 있다. 글과 영상의 자리는 처음에 폭이 0이라 목업이 혼자 가운데에 있고,
  * 자리가 열리면(폭이 생기면) 앞의 것이 왼쪽으로 밀린다: 목업이 왼쪽으로 비키고, 나중에는 책과 글이 함께 밀린다.
- * 치수(1440×900: 내용 자리 약 1400×740): 목업 높이 462px(폭 314), 글 364px, 영상 616×347, 사이 42px.
+ * 치수(1440×900: 내용 자리 1400×738): 목업 높이 434px(폭 295), 글 364px, 영상 560×315(폭을 16px의 배수로 내린 값. 내리기 전 561.7), 사이 42px, 양 끝 여백 48px.
+ * 목업의 오른쪽 위 모서리 · 표제 글자의 윗선 · 영상의 윗선은 한 줄(--top-line)에 있다.
  */
 .feature__row {
-  --mock-h: min(80cqh, 33cqw, 540px);
+  --mock-h: min(74cqh, 31cqw, 500px);
   --mock-w: calc(var(--mock-h) * 0.68);
   --gap: clamp(20px, 3cqw, 48px);
   --text-w: clamp(220px, 26cqw, 380px);
-  --video-w: min(100cqw - var(--mock-w) - var(--text-w) - var(--gap) * 2, 44cqw, 80cqh * 16 / 9);
+  /* 묶음의 양 끝에 남기는 여백(영상의 폭을 그만큼 줄인다) */
+  --edge-pad: clamp(20px, 3.4cqw, 56px);
+  --video-w-raw: min(100cqw - var(--mock-w) - var(--text-w) - var(--gap) * 2 - var(--edge-pad) * 2, 44cqw, 80cqh * 16 / 9);
+  --video-w: var(--video-w-raw);
+  /*
+   * 윗선을 맞추는 줄(2026-12-04): 목업 그림에서 책의 오른쪽 위 모서리가 놓인 높이(그림 1200px 가운데 위에서 47px.
+   * 책이 비스듬히 놓여 왼쪽 위가 더 높다). 표제 글자의 윗선과 영상의 윗선을 이 줄에 둔다. 목업 그림을 바꾸면 다시 잰다.
+   */
+  --top-line: calc(var(--mock-h) * 47 / 1200);
   position: absolute;
   inset: 0;
   display: grid;
@@ -221,6 +244,31 @@
     scale var(--mockup-in, 700ms) var(--ease-shelf);
   /* 큰 문구가 물러나기 시작한 뒤에 들어온다 */
   transition-delay: calc(var(--claim-out, 380ms) * 0.5);
+}
+
+/*
+ * 목업은 버튼이다(2026-12-04): 다 펼쳐진 마지막 모습에서만 눌리고, 누르면 그 책의 상세 화면으로 간다.
+ * 그 전에는 `disabled`라 누를 수도 포커스할 수도 없다(모습은 같다). 눌리는 동안 그 위에서 포인터가 멈추면 포인터 옆에
+ * "자세히 보기"가 나온다(2026-12-07. 서가의 정면 책과 같다: chrome.css의 .phint). 포인터를 올리면 떠오르던 움직임은 없앴다.
+ */
+.feature__open {
+  display: block;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.feature__open:disabled {
+  cursor: default;
+}
+
+.feature__open:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
 }
 
 .feature__mockup {
@@ -290,10 +338,17 @@
     translate var(--note-ms, 600ms) var(--ease-shelf);
 }
 
-/* 도서명과 그 우상단의 No.48(서가의 타이틀 띠와 같은 위첨자) */
+/* 도서명과 그 우상단의 권 번호 48(서가의 타이틀 띠와 같은 위첨자) */
 .feature__heading {
-  margin: 0;
-  font-size: clamp(24px, 2.3cqw, 34px);
+  /* 표제의 글자 크기. 권 번호(.feature__no)가 제 글자 크기와 상관없이 이 크기를 읽어 윗선을 맞춘다 */
+  --title-fs: clamp(22px, 2.15cqw, 32px);
+  /*
+   * 글자의 윗선이 --top-line에 온다: 줄 상자의 위에서 한글의 윗선까지를 뺀다. 0.143em은 32px에서 화면 픽셀로 잰 값이다
+   * (글꼴 자체의 값은 0.157em. 브라우저가 기준선과 글자 높이를 정수 픽셀로 맞춰 크기마다 1px 안에서 달라진다:
+   * 1440×900(30.1px)에서는 글자가 1px 아래에 그려진다)
+   */
+  margin: max(0px, var(--top-line) - 0.143em) 0 0;
+  font-size: var(--title-fs);
   line-height: 1.2;
   word-break: keep-all;
 }
@@ -310,7 +365,14 @@
   outline: none;
 }
 
+/*
+ * 권 번호: 글자의 윗선을 표제 글자의 윗선에 맞춘다(2026-12-04). 줄의 위에서 표제 글자의 윗선까지가 표제 글자 크기의 0.143,
+ * 거기서 권 번호 글자(11px)의 윗틈 0.5px을 뺀 만큼 내린다. 0.5px은 캡처의 픽셀로 맞춘 값이다(계산으로는 1.5px이었으나
+ * 그 값으로는 글자가 1px쯤 위에 그려졌다).
+ */
 .feature__no {
+  position: relative;
+  top: calc(var(--title-fs) * 0.143 - 0.5px);
   margin-left: 6px;
   font-size: 11px;
   font-weight: 500;
@@ -321,7 +383,7 @@
 
 .feature__subtitle {
   margin: 14px 0 0;
-  font-size: clamp(14px, 1.25cqw, 18px);
+  font-size: clamp(14px, 1.18cqw, 17px);
   font-weight: 500;
   line-height: 1.45;
   letter-spacing: -0.01em;
@@ -344,7 +406,7 @@
 /* 책 소개 문구: 저자 아래, 편집자의 한 마디 위의 한 문단 */
 .feature__pitch {
   margin: clamp(12px, 1.3cqw, 18px) 0 0;
-  font-size: clamp(14px, 1.1cqw, 15px);
+  font-size: clamp(13px, 1.04cqw, 14.5px);
   font-weight: 500;
   line-height: 1.65;
   word-break: keep-all;
@@ -366,19 +428,73 @@
 
 .feature__note-text {
   margin: 10px 0 0;
-  font-size: clamp(14px, 1.1cqw, 16px);
+  font-size: clamp(13px, 1.04cqw, 15px);
   font-weight: 400;
   line-height: 1.7;
   word-break: keep-all;
 }
 
-/* 영상의 자리: 폭이 열리며 책과 글을 왼쪽으로 밀고, 다 열릴 무렵 영상이 나타난다. 세로로는 목업의 가운데에 맞춘다 */
+/*
+ * 다시 보기(2026-12-08 편집자 요청): 편집자의 한 마디 아래의 글자 버튼. 연한 회색이다가 포인터를 올리면 먹으로 진해진다.
+ * 위의 "옅은 먹은 먹으로 쓴다" 규칙의 예외다: 편집자가 연한 회색을 요청했다(48권 바탕 위 3.96:1. 대비 예외는 CLAUDE.md·design-system.md).
+ * 대괄호·상자 없는 글자 버튼은 같은 요청으로 만든 앞의 버튼들(.viewtoggle 등)을 따른다.
+ * 다 펼쳐진 마지막 모습에서만 나타난다(편집자의 한 마디처럼 옆에서 밀려 들어온다). 누르는 영역은 44px
+ */
+.feature__replay {
+  --feature-replay: var(--shelf-ink-2);
+  margin-top: clamp(18px, 2cqw, 28px);
+  margin-left: -8px;
+  opacity: 0;
+  translate: 16px 0;
+  transition:
+    opacity 240ms linear,
+    translate 0s linear 240ms;
+}
+
+.feature__replay[data-on] {
+  opacity: 1;
+  translate: 0 0;
+  transition:
+    opacity var(--note-ms, 600ms) linear var(--note-ms, 600ms),
+    translate var(--note-ms, 600ms) var(--ease-shelf) var(--note-ms, 600ms);
+}
+
+.feature__replay-button {
+  min-height: 44px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: clamp(13px, 1.04cqw, 15px);
+  font-weight: 500;
+  color: var(--feature-replay);
+  cursor: pointer;
+  transition: color 200ms linear;
+}
+
+.feature__replay-button:hover,
+.feature__replay-button:focus-visible {
+  color: var(--ink);
+}
+
+.feature__replay-button:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 0;
+}
+
+/* 다시 보기를 누르면 포커스가 이 화면 자리로 온다(코드로 옮긴 것이라 링을 그리지 않는다) */
+.feature:focus {
+  outline: none;
+}
+
+/* 영상의 자리: 폭이 열리며 책과 글을 왼쪽으로 밀고, 다 열릴 무렵 영상이 나타난다. 세로로는 윗선을 --top-line에 둔다 */
 .feature__video {
   flex: none;
   width: 0;
-  margin-top: max(0px, (var(--mock-h) - var(--video-w) * 9 / 16) / 2);
+  margin-top: var(--top-line);
   margin-left: 0;
   overflow: hidden;
+  border-radius: var(--corner);
   opacity: 0;
   transition:
     opacity 240ms linear,
@@ -396,21 +512,38 @@
     opacity calc(var(--video-ms, 760ms) * 0.5) linear calc(var(--video-ms, 760ms) * 0.5);
 }
 
-/* 16:9. 영상이 오기 전에는 먹색 판 */
+/* 16:9. 영상(유튜브 플레이어)이 오기 전에는 먹색 판 */
 .feature__frame {
   width: var(--video-w);
   aspect-ratio: 16 / 9;
-  background: var(--ink);
+  /* 모서리를 살짝 다듬는다(--corner: 편집자 요청의 예외). 뒤에 판을 칠하지 않는다: 먹색 판이 영상 가장자리로 비쳤다 */
+  overflow: hidden;
+  border-radius: var(--corner);
 }
 
-.feature__frame video {
+/*
+ * 영상의 폭을 16px의 배수로 내림한다: 폭·높이가 정수 픽셀의 정확한 16:9가 되어 플레이어 안에 검은 틈(오른쪽의 가는 선)이
+ * 생기지 않는다. round()를 모르는 브라우저는 내림하지 않은 폭을 쓴다.
+ */
+@supports (width: round(down, 1px, 1px)) {
+  .feature__row {
+    --video-w: round(down, var(--video-w-raw), 16px);
+  }
+}
+
+.feature__frame iframe {
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: contain;
+  border: 0;
 }
 
-.feature__frame video:focus-visible {
+/*
+ * 영상의 포커스 링. 다른 출처의 iframe에는 :focus-visible이 걸리지 않아 Feature.tsx가 Tab으로 들어간 것을 알아내
+ * data-focus를 붙인다. 영상 자리(.feature__video)는 너비를 여느라 넘치는 것을 자르므로, 링은 그 자리 자신에 그린다
+ * (자기 outline은 잘리지 않는다).
+ */
+.feature__video[data-focus] {
   outline: 2px solid var(--ink);
   outline-offset: 3px;
 }
@@ -466,7 +599,8 @@
     --mock-h: min(24cqh, 220px);
     --gap: clamp(8px, 1.6cqh, 16px);
     --text-w: min(100cqw, 460px);
-    --video-w: min(100cqw, 26cqh * 16 / 9, 460px);
+    --video-w-raw: min(100cqw, 26cqh * 16 / 9, 460px);
+    --top-line: 0px;
   }
 
   .feature__group {
@@ -509,7 +643,7 @@
   }
 
   .feature__heading {
-    font-size: 22px;
+    --title-fs: 22px;
   }
 
   .feature__subtitle {

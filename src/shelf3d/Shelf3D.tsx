@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
+import { SHELF_HINT, usePointerHint } from '../chrome/PointerHint'
 import type { Book } from '../data/books'
 import { tiltFor, type Tilt } from '../shelf/hover'
 import { bookAtPoint, shelfPointFrom } from '../shelf/layout'
@@ -9,7 +10,7 @@ import '../shelf/shelf.css'
 import { play } from '../sound/play'
 import { focusBoxFor, placeTotalMs } from './motion'
 import { createShelfScene } from './scene'
-import type { SceneFactory, ScenePage, ShelfSceneHandle } from './sceneTypes'
+import type { SceneFactory, SceneJukebox, ScenePage, ShelfSceneHandle } from './sceneTypes'
 import './shelf3d.css'
 
 export interface Shelf3DProps {
@@ -34,6 +35,8 @@ export interface Shelf3DProps {
   lineup?: boolean
   /** 서가 화면이 보이는가. true가 될 때 책이 아래에서 올라오고, false인 동안에는 그리지 않는다. 기본 true */
   active?: boolean
+  /** 켜질 때 책이 아래에서 올라오는 등장을 하지 않는다(분류로 보기에서 돌아올 때. 2026-12-08). 기본 false */
+  still?: boolean
   /** WebGL로 그릴 수 없게 됐다(장면을 만들지 못함, 컨텍스트를 잃고 돌아오지 않음). 부모가 CSS 서가로 바꾼다 */
   onFail?: (reason: string) => void
   /** 장면을 만드는 함수. 테스트에서 가짜 장면을 넣는다 */
@@ -48,6 +51,17 @@ export interface Shelf3DProps {
    * 책 페이지에서는 책이 서가 칸 밖(화면 왼쪽)에 떠 있기 때문이다. 서가 칸의 자리는 둘의 화면 좌표 차로 잰다.
    */
   canvasHost?: HTMLElement | null
+  /**
+   * 웰컴의 주크박스(2026-12-07. `intro/jukebox.ts`): 줄(`lineup`)이 밀려 고른 책이 뽑는 자리에 오고 그 책이 올라와 앞표지가 된다.
+   * 길이는 캔버스 px. null(기본)이면 없다: 뽑힌 책은 줄로, 줄은 웰컴의 제자리로 돌아간다
+   */
+  jukebox?: SceneJukebox | null
+  /**
+   * 바깥 캔버스(`canvasHost`)를 위로 이만큼(px) 넓힌다(기본 0). 웰컴에서는 서가 화면이 위로 당겨져 캔버스가 화면의 아래쪽만
+   * 덮는다: 주크박스의 책이 올라올 자리(화면 위쪽)까지 그리려면 그만큼 위로 넓혀야 한다. 서가 칸은 캔버스 안에서 그만큼
+   * 아래에 놓이므로 책은 화면의 제자리에 그대로 그려진다. 넓힌 동안에는 캔버스의 위를 자르지 않는다(`--row-top` 0)
+   */
+  raise?: number
 }
 
 const PAGE_CLOSED: ScenePage = { open: false, side: 'front' }
@@ -84,15 +98,20 @@ export function Shelf3D({
   lineup = false,
   moveMs = DEFAULT_MOVE_MS,
   active = true,
+  still = false,
   onFail,
   createScene = createShelfScene,
   page = PAGE_CLOSED,
   canvasHost = null,
+  jukebox = null,
+  raise = 0,
 }: Shelf3DProps) {
   // 줄을 선 동안에도 펼쳐진 책이 없다
   const closed = closedProp || lineup
   const pageOpen = page.open
   const pageSide = page.side
+  // 주크박스의 뽑힌 책과 오가는 열림·닫힘인가(`ScenePage.jukebox`)
+  const pageJukebox = page.jukebox === true
   const pageSpread = page.spread ?? 0
   const peekSide = page.peek?.side ?? null
   const peekCorner = page.peek?.corner ?? null
@@ -121,13 +140,18 @@ export function Shelf3D({
   const sectionRef = useRef<HTMLElement>(null)
   const hostRef = useRef<HTMLDivElement>(null)
   const scene = useRef<ShelfSceneHandle | null>(null)
+  // 켜지는 순간의 값만 본다(효과를 다시 돌리지 않는다)
+  const stillRef = useRef(still)
+  stillRef.current = still
   const live = useRef({ index, closed, lineup, moveMs, onFail, pageOpen, pageSide, pageSpread })
   useLayoutEffect(() => {
     live.current = { index, closed, lineup, moveMs, onFail, pageOpen, pageSide, pageSpread }
   })
 
   // ── 장면: 캔버스는 장면마다 새로 만들고, 떠날 때 장면과 함께 버린다 ──
-  useEffect(() => {
+  // 그리기 전에(layout) 만든다: 아래의 치수 효과가 그리기 전에 돌아야 해서(화면 틀과 캔버스의 치수가 같은 프레임에 바뀐다),
+  // 그보다 먼저 장면이 있어야 한다
+  useLayoutEffect(() => {
     const host = canvasHost ?? hostRef.current
     if (!host) return
     const canvas = document.createElement('canvas')
@@ -189,14 +213,16 @@ export function Shelf3D({
   const { bookHeight, lift, gap, currentGap, lineupLeft, slots } = useShelfLayout(sectionRef, books, index, closed, lineup)
   // 캔버스의 크기(width·height)와, 그 안에서 서가 칸이 놓인 자리(rowTop·rowHeight). 캔버스가 서가 칸에 있으면 둘이 같다
   const [box, setBox] = useState<{ width: number; height: number; rowTop: number; rowHeight: number; pixelRatio: number } | null>(null)
+  /** 바깥 캔버스를 지금 위로 넓혀 둔 양(px. `raise`). 잴 때는 이만큼을 뺀다: `box`는 넓히지 않은 캔버스의 치수다 */
+  const raised = useRef(0)
   useLayoutEffect(() => {
     const el = sectionRef.current
     if (!el) return
     const measure = () => {
       const next = {
         width: canvasHost ? canvasHost.clientWidth : el.clientWidth,
-        height: canvasHost ? canvasHost.clientHeight : el.clientHeight,
-        rowTop: canvasHost ? el.getBoundingClientRect().top - canvasHost.getBoundingClientRect().top : 0,
+        height: canvasHost ? canvasHost.clientHeight - raised.current : el.clientHeight,
+        rowTop: canvasHost ? el.getBoundingClientRect().top - canvasHost.getBoundingClientRect().top - raised.current : 0,
         rowHeight: el.clientHeight,
         pixelRatio: Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO),
       }
@@ -221,26 +247,81 @@ export function Shelf3D({
       observer?.disconnect()
     }
   }, [canvasHost])
-  useEffect(() => {
+  // 그리기 전에(layout) 알린다: 주크박스의 뽑힌 책이 책 페이지로 날아가 닿은 순간과 돌아가는 순간에는 화면 틀(`.screens`)이
+  // 전환 없이 바뀌는 그 커밋에서 넓힌 양도 함께 바뀐다(2026-12-07 3차). 타이머에서 온 커밋의 passive 효과는 그린 뒤에 돌 수 있어,
+  // 그러면 틀은 옮겨졌는데 캔버스는 아직 넓힌(거둔) 채인 한 프레임에 책이 넓힌 양만큼 튄다
+  useLayoutEffect(() => {
     if (!box || box.width <= 0 || box.height <= 0) return
-    // 바깥 캔버스: 서가에서는 서가 칸만 보이게 자른다(index.css의 .shelf-canvas가 이 값을 쓴다)
-    canvasHost?.style.setProperty('--row-top', px(box.rowTop))
-    canvasHost?.style.setProperty('--row-bottom', px(Math.max(0, box.height - box.rowTop - box.rowHeight)))
-    canvasHost?.style.setProperty('--row-fade', px(bookHeight * ROW_FADE))
+    // 주크박스(웰컴): 바깥 캔버스를 위로 넓힌다. 서가 칸은 캔버스 안에서 그만큼 아래에 놓인다
+    // 정수 px로 맞춘다: 넓힌 캔버스의 높이를 브라우저는 정수로 알려 주므로(clientHeight), 소수로 넓히면 다시 잴 때 캔버스의
+    // 치수가 1px 미만으로 달라져 장면을 한 번 더 놓게 된다(도는 줄이 끊긴다)
+    const up = canvasHost ? Math.round(Math.max(0, raise)) : 0
+    const rowTop = box.rowTop + up
+    if (canvasHost) {
+      // 넓히거나 거두는 순간에는 자르는 선이 늦게 따라오면 안 된다(index.css의 .shelf-canvas는 자르는 선을 2300ms 뒤에 옮긴다:
+      // 책 페이지를 닫을 때의 것): 그 한 번만 전환을 끄고 새 값을 받아들이게 한 뒤 되돌린다. 캔버스의 크기와 장면의 치수가
+      // 같은 프레임에 바뀌므로(아래 setStage) 책은 제자리에 그대로 보인다
+      const jump = up !== raised.current
+      if (jump) canvasHost.style.transition = 'none'
+      canvasHost.style.setProperty('--canvas-raise', px(up))
+      // 바깥 캔버스: 서가에서는 서가 칸만 보이게 자른다(index.css의 .shelf-canvas가 이 값을 쓴다). 넓힌 동안에는 위를 자르지 않는다
+      canvasHost.style.setProperty('--row-top', px(up > 0 ? 0 : rowTop))
+      canvasHost.style.setProperty('--row-bottom', px(Math.max(0, box.height - box.rowTop - box.rowHeight)))
+      canvasHost.style.setProperty('--row-fade', px(bookHeight * ROW_FADE))
+      if (jump) {
+        void canvasHost.offsetHeight
+        canvasHost.style.transition = ''
+      }
+      raised.current = up
+    }
     scene.current?.setStage({
       width: box.width,
-      height: box.height,
+      height: box.height + up,
       pixelRatio: box.pixelRatio,
       bookHeight,
       gap,
       currentGap,
-      centreY: box.rowTop + box.rowHeight / 2 - lift,
+      centreY: rowTop + box.rowHeight / 2 - lift,
       // 서가에서 캔버스가 잘리는 선: 바닥 그림자가 이 앞에서 다 옅어진다
-      rowBottom: box.rowTop + box.rowHeight,
+      rowBottom: rowTop + box.rowHeight,
       // 웰컴 화면의 줄이 시작하는 자리(캔버스는 화면 폭 전체라 가운데가 같다)
       lineupLeft,
+      // 위로 넓혀 둔 양: 책 페이지에서 책이 떠 있는 자리는 넓히지 않은 높이로 정한다(`jukeboxMotion.ts`의 `pageViewOf`)
+      raise: up,
     })
-  }, [box, bookHeight, gap, currentGap, lift, lineupLeft, books, createScene, canvasHost])
+  }, [box, raise, bookHeight, gap, currentGap, lift, lineupLeft, books, createScene, canvasHost])
+
+  // ── 주크박스(웰컴): 줄을 미는 자리와 뽑힌 책. 아래의 상태보다 먼저 알린다: 웰컴을 떠나는 그리기에서 줄이 풀리면(lineup이
+  // 꺼지면) 장면은 밀려 있던 줄을 먼저 그 자리에 내려놓고, 거기서부터 풀어 나간다 ──
+  const jukeIndex = jukebox?.index ?? null
+  const jukeSlotX = jukebox?.slotX ?? 0
+  const jukeSpinMs = jukebox?.spinMs ?? 0
+  const jukeLifted = jukebox?.lifted ?? false
+  const jukeLeft = jukebox?.cover.left ?? 0
+  const jukeTop = jukebox?.cover.top ?? 0
+  const jukeWidth = jukebox?.cover.width ?? 0
+  const jukeHeight = jukebox?.cover.height ?? 0
+  const jukeLiftMs = jukebox?.liftMs ?? 0
+  const jukePullMs = jukebox?.pullMs ?? 0
+  const jukeDropMs = jukebox?.dropMs ?? 0
+  const jukeSinkMs = jukebox?.sinkMs ?? 0
+  useEffect(() => {
+    scene.current?.setJukebox?.(
+      jukeIndex === null
+        ? null
+        : {
+            index: jukeIndex,
+            slotX: jukeSlotX,
+            spinMs: jukeSpinMs,
+            lifted: jukeLifted,
+            cover: { left: jukeLeft, top: jukeTop, width: jukeWidth, height: jukeHeight },
+            liftMs: jukeLiftMs,
+            pullMs: jukePullMs,
+            dropMs: jukeDropMs,
+            sinkMs: jukeSinkMs,
+          },
+    )
+  }, [jukeIndex, jukeSlotX, jukeSpinMs, jukeLifted, jukeLeft, jukeTop, jukeWidth, jukeHeight, jukeLiftMs, jukePullMs, jukeDropMs, jukeSinkMs, books, createScene, canvasHost])
 
   // ── 상태: 가운데 책, 지나가는 중인지, 움직이는 시간 ──
   useEffect(() => {
@@ -255,11 +336,12 @@ export function Shelf3D({
       spread: pageSpread,
       ...(peekSide &&
         peekCorner && { peek: { side: peekSide, corner: peekCorner, ...(peekDepth !== null && { depth: peekDepth }) } }),
+      ...(pageJukebox && { jukebox: true }),
     })
-  }, [pageOpen, pageSide, pageSpread, peekSide, peekCorner, peekDepth, books, createScene, canvasHost])
+  }, [pageOpen, pageSide, pageSpread, peekSide, peekCorner, peekDepth, pageJukebox, books, createScene, canvasHost])
 
   useEffect(() => {
-    scene.current?.setActive(active)
+    scene.current?.setActive(active, stillRef.current)
   }, [active, books, createScene, canvasHost])
 
   // ── 포인터: 올라가 있는 책과 가운데 표지의 기울임 ──
@@ -267,7 +349,16 @@ export function Shelf3D({
   const [hover, setHover] = useState<{ book: number; at: number } | null>(null)
   const hoverIndex = hover && hover.at === index ? hover.book : null
   const tilt = useRef<Tilt | null>(null)
+  // 정면에 나온 책 위에서 포인터가 멈추면 포인터 옆에 "자세히 보기"가 나온다(2026-12-07. `chrome/PointerHint.tsx`)
+  const tip = usePointerHint(SHELF_HINT)
+  const dropTip = tip.drop
+  // 책이 책등으로 꽂히거나(화면을 옮김) 누를 것이 없어지면, 포인터가 그대로 있어도 안내 글과 기다리던 것을 거둔다
+  const canOpen = !closed && onOpenCurrent !== undefined
+  useEffect(() => {
+    if (!canOpen) dropTip()
+  }, [canOpen])
   const clearHover = () => {
+    dropTip()
     setHover(null)
     tilt.current = null
     scene.current?.setPointer({ hoverIndex: null, tilt: null })
@@ -277,6 +368,7 @@ export function Shelf3D({
     if (turnedAt.current.index === index) return
     // 책이 돌아 놓이는 동안에는 표지를 기울이지 않는다
     turnedAt.current = { index, at: Date.now(), ms: placeTotalMs(live.current.moveMs) }
+    dropTip()
     tilt.current = null
     scene.current?.setPointer({ hoverIndex: null, tilt: null })
   }, [index])
@@ -284,6 +376,7 @@ export function Shelf3D({
   // 책 페이지가 열려 있는 동안: 서가의 호버는 내려놓고, 떠 있는 책이 화면 전체의 포인터를 조금 따라 돈다
   useEffect(() => {
     if (!pageOpen) return
+    dropTip()
     setHover(null)
     tilt.current = null
     scene.current?.setPointer({ hoverIndex: null, tilt: null })
@@ -369,6 +462,7 @@ export function Shelf3D({
         aria-hidden="true"
         onClick={(e) => {
           const i = bookAt(e).book
+          tip.drop()
           if (i === null) return
           // 판은 포커스를 받지 않으니, 가운데 책을 누르면 그 책의 버튼에 포커스를 둔다(상세가 닫힐 때 돌아올 자리)
           if (i === index && onOpenCurrent) {
@@ -382,6 +476,9 @@ export function Shelf3D({
           e.currentTarget.dataset.over = actionable ? 'book' : ''
           // 끄는 동안과 터치에서는 책이 반응하지 않는다
           if (sectionRef.current?.dataset.dragging || !canHover()) return
+          // 누르면 열리는 정면의 책 위에서만 안내 글을 기다린다(책등·빈 자리·꽂혀 있는 동안에는 없다)
+          if (i === index && !closed && onOpenCurrent) tip.rest(e.clientX, e.clientY)
+          else tip.drop()
           if (i !== hoverIndex) {
             setHover(i === null ? null : { book: i, at: index })
             // 책등이 뽑혀 나온다: 아주 작은 "톡"(`spinePull`. 가운데 책은 뽑히지 않는다. 촘촘한 반복은 `play`가 솎는다)
@@ -397,6 +494,7 @@ export function Shelf3D({
           clearHover()
         }}
       />
+      {tip.node}
     </section>
   )
 }
