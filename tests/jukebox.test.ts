@@ -410,9 +410,9 @@ describe('jukeboxLayoutFor: 기준선 넷의 배치', () => {
     expect(l.subSize).toBeCloseTo(Math.min(1910 * 0.0125, 900 * 0.026))
     expect(l.sideW).toBeCloseTo(l.subSize * 1.25)
     expect(l.titleSize).toBeCloseTo(Math.min(1910 * 0.0195, 900 * 0.039))
-    expect(l.quoteSize).toBeCloseTo(Math.min(1910 * 0.0245, 900 * 0.051))
+    expect(l.quoteSize).toBeCloseTo(Math.min(1910 * 0.02, 900 * 0.042))
     const tall = layout(1024, 768, 52)
-    expect(tall.quoteSize).toBeCloseTo(1024 * 0.0245)
+    expect(tall.quoteSize).toBeCloseTo(1024 * 0.02)
   })
 
   it('세로로 긴 화면: 앞표지의 폭을 화면 폭의 29%로 막고 아랫선을 앞표지의 아래로 올린다', () => {

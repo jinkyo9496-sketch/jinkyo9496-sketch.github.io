@@ -5,12 +5,10 @@ import { resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fieldBooks, fields } from '../src/data/fields'
 import { Fields } from '../src/fields/Fields'
-import { CONTEXT_RESTORE_WAIT_MS, FieldBooks3D, type FlyReturner } from '../src/fields3d/FieldBooks3D'
+import { CONTEXT_RESTORE_WAIT_MS, FieldBooks3D, shelfLookHeight, type FlyReturner } from '../src/fields3d/FieldBooks3D'
 import { edgeFadeWidth, FIELDS_LAYOUT, fieldsView } from '../src/fields3d/motion'
 import { FIELDS_SCROLL, rubberBand } from '../src/fields3d/scroll'
-import { CURRENT_POP } from '../src/shelf/layout'
-import { books as allBooks } from '../src/data/books'
-import { CURRENT_REST, currentSilhouette, PERSPECTIVE } from '../src/shelf3d/motion'
+import { POINTER_HINT, SHELF_HINT } from '../src/chrome/PointerHint'
 import type { FieldsRow, FieldsSceneFactory, FieldsSceneHandle } from '../src/fields3d/sceneTypes'
 
 const WIDTH = 818
@@ -118,7 +116,7 @@ describe('FieldBooks3D: 가리키는 학문의 책을 캔버스에 그린다', (
     expect(host.contains(container.querySelector('.fbooks3d__books'))).toBe(false)
   })
 
-  it('책의 크기는 서가의 가운데 책이 보이는 크기다: 앞으로 나와 16° 돈 가운데 책의 윤곽 높이(책등 쪽 모서리)에 맞춘다 (2026-12-08 4차 → 8차)', () => {
+  it('책의 크기는 서가 책의 높이(--book-h) 그대로다(1918×1000에서 660px). 편집자가 바꾸라기 전엔 바꾸지 않는다 (2026-12-08 4차 692 → 8차 719 → 12-09 660 → 719 → 692 → 같은 날 편집자 "좀 줄여봐" → 660px 선택)', () => {
     const shelfScreen = document.createElement('div')
     shelfScreen.className = 'screen--shelf'
     const shelf = document.createElement('div')
@@ -129,17 +127,32 @@ describe('FieldBooks3D: 가리키는 학문의 책을 캔버스에 그린다', (
     const fake = fakeScene()
     render(<FieldBooks3D field={philosophy} active onFail={vi.fn()} onOpenBook={vi.fn()} createScene={fake.create} />)
     const stage = fake.scene.setStage.mock.calls.at(-1)?.[0] as { book?: number }
-    // 서가 책들의 가운데 값 비율로 잰 가운데 책의 윤곽(`currentSilhouette`, 쉬는 자세 16°): 앞표지 면만의 배율보다 크다(8차 편집자 "또 작아졌네요")
-    const mid = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]
-    const look = currentSilhouette({
-      coverWidth: 500 * mid(allBooks.map((b) => b.coverAspect)),
-      spineWidth: 500 * mid(allBooks.map((b) => b.spineAspect)),
-      bookHeight: 500,
-      yaw: CURRENT_REST.yaw,
-    })
-    expect(stage.book).toBeCloseTo(look.bottom - look.top, 1)
-    expect(stage.book!).toBeGreaterThan((500 * PERSPECTIVE) / (PERSPECTIVE - CURRENT_POP) + 10)
+    expect(stage.book).toBeCloseTo(500, 6)
+    // 1918×1000(서가 책 660px)에서 660px
+    expect(shelfLookHeight(660)).toBeCloseTo(660, 6)
     shelfScreen.remove()
+  })
+
+  it('서가가 나중에 생기거나 바뀌어도 크기를 다시 잰다: 분류에 들어설 때 서가의 지금 --book-h를 쓰고, 그 뒤 바뀌면 따라간다 (2026-12-09: 처음 열 때 438px로 작게 남던 것)', () => {
+    const fake = fakeScene()
+    const { rerender } = render(
+      <FieldBooks3D field={philosophy} active={false} onFail={vi.fn()} onOpenBook={vi.fn()} createScene={fake.create} />,
+    )
+    // 분류가 먼저 그려진 뒤에 서가가 생긴다(앱을 처음 열 때)
+    const shelfScreen = document.createElement('div')
+    shelfScreen.className = 'screen--shelf'
+    const shelf = document.createElement('div')
+    shelf.className = 'shelf'
+    shelf.style.setProperty('--book-h', '500px')
+    shelfScreen.append(shelf)
+    document.body.append(shelfScreen)
+    const scale = 1
+    const book = () => (fake.scene.setStage.mock.calls.at(-1)?.[0] as { book?: number } | undefined)?.book
+    rerender(<FieldBooks3D field={philosophy} active onFail={vi.fn()} onOpenBook={vi.fn()} createScene={fake.create} />)
+    expect(book()).toBeCloseTo(500 * scale, 6)
+    // 그 뒤 서가의 책 높이가 바뀌면(창 크기) 따라간다
+    act(() => shelf.style.setProperty('--book-h', '400px'))
+    return waitFor(() => expect(book()).toBeCloseTo(400 * scale, 6)).finally(() => shelfScreen.remove())
   })
 
   it('첫 책이 놓이는 왼쪽 끝(분류 화면 `.fields`의 왼쪽에서 잰 px)을 --fbook-start로 넣는다: 제목 띠가 거기서 잘린다. 사라지면 지운다 (2026-12-08 3차)', () => {
@@ -848,7 +861,8 @@ describe('FieldBooks3D: 멈춘 책을 고른다 (S14)', () => {
     const view = render(<FieldBooks3D {...base} {...props} />)
     const area = view.container.querySelector<HTMLElement>('.fbooks3d')!
     const buttons = () => within(screen.getByRole('list', { name: '생명과학의 책' })).getAllByRole('button')
-    return { ...view, ...fake, onOpenBook, area, buttons }
+    const show = (next: Partial<Parameters<typeof FieldBooks3D>[0]>) => view.rerender(<FieldBooks3D {...base} {...props} {...next} />)
+    return { ...view, ...fake, onOpenBook, area, buttons, show }
   }
   const books = fieldBooks(longest)
 
@@ -905,6 +919,50 @@ describe('FieldBooks3D: 멈춘 책을 고른다 (S14)', () => {
     expect(scene.setHover).toHaveBeenLastCalledWith(1)
     fireEvent.pointerLeave(area, { pointerId: 1, pointerType: 'mouse' })
     expect(scene.setHover).toHaveBeenLastCalledWith(null)
+  })
+
+  it('마우스 포인터가 책 위에서 멈추면 서가와 같은 "자세히 보기"가 나온다. 책 밖·끌기·나감·누름에서 거둔다 (2026-12-09)', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const { scene, settle, area } = setup()
+    settle(ROW_6)
+    scene.bookAt.mockImplementation((x) => (x > 250 && x < 450 ? 1 : null))
+    const hint = () => document.querySelector('.phint')
+    const at = (x: number) => ({ clientX: x, clientY: 380, pointerId: 1, pointerType: 'mouse', button: 0 })
+    fireEvent.pointerMove(area, at(300))
+    act(() => vi.advanceTimersByTime(POINTER_HINT.stillMs))
+    expect(hint()?.textContent).toBe(SHELF_HINT)
+    // 책 밖
+    fireEvent.pointerMove(area, at(600))
+    expect(hint()).toBeNull()
+    act(() => vi.advanceTimersByTime(POINTER_HINT.stillMs))
+    expect(hint()).toBeNull()
+    // 다시 책 위 → 나감
+    fireEvent.pointerMove(area, at(300))
+    act(() => vi.advanceTimersByTime(POINTER_HINT.stillMs))
+    expect(hint()).not.toBeNull()
+    fireEvent.pointerLeave(area, at(300))
+    expect(hint()).toBeNull()
+    // 다시 책 위 → 잡으면(누르거나 끌기 시작) 거둔다
+    fireEvent.pointerMove(area, at(300))
+    act(() => vi.advanceTimersByTime(POINTER_HINT.stillMs))
+    fireEvent.pointerDown(area, at(300))
+    expect(hint()).toBeNull()
+    // 터치는 나오지 않는다
+    fireEvent.pointerUp(area, at(300))
+    fireEvent.pointerMove(area, { ...at(320), pointerType: 'touch' })
+    act(() => vi.advanceTimersByTime(POINTER_HINT.stillMs))
+    expect(hint()).toBeNull()
+  })
+
+  it('책이 날아가기 시작하면 포인터를 올렸던 책을 잊는다: 돌아온 뒤 제목 띠는 메인 자리의 책을 먹색으로 (2026-12-09)', () => {
+    const onPoint = vi.fn()
+    const { scene, settle, area, show } = setup({ onPoint })
+    settle(ROW_6)
+    scene.bookAt.mockImplementation(() => 1)
+    fireEvent.pointerMove(area, { clientX: 300, clientY: 380, pointerId: 1, pointerType: 'mouse' })
+    expect(onPoint).toHaveBeenLastCalledWith({ lead: 0, hover: 1 })
+    show({ flight: 'fly' })
+    expect(onPoint).toHaveBeenLastCalledWith({ lead: 0, hover: null })
   })
 
   it('포인터 반응은 마우스에서만: 터치와 펜으로는 책이 돌지 않는다', () => {

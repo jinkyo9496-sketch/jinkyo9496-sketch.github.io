@@ -35,6 +35,8 @@ interface Props {
   logos?: Readonly<Partial<Record<string, StoreLogo>>>
   /** 다이얼의 선을 눌렀다: 그 권으로(books의 순번) */
   onGo: (index: number) => void
+  /** 다이얼에서 조금 높게 그릴 선들의 권 번호: 분류 보기에서 연 책 페이지에서 휠·←/→가 도는 그 학문의 책들(2026-12-09) */
+  marked?: readonly number[]
   /** 권별 부제·소개. 없는 권은 그 자리를 비운다. 기본값은 `data/blurbs.ts` */
   blurbs?: Readonly<Record<number, Blurb>>
   /** 권별 "편집자의 한 마디"(문장 묶음 여러 줄). 없는 권은 그 자리를 비운다. 기본값은 `data/editorNotes.ts` */
@@ -244,6 +246,7 @@ export function BookPage({
   storeEnd = false,
   logos = STORE_LOGOS,
   onGo,
+  marked,
   blurbs = allBlurbs,
   notes = allNotes,
   tocs = allTocs,
@@ -432,7 +435,7 @@ export function BookPage({
       {/* 책 아래의 권수 다이얼(서가의 하단 바와 같은 것). 선을 누르면 그 권의 책 페이지로 간다 */}
       {tip.node}
       {endTip.node}
-      <VolumeDial className="bookpage__dial" books={books} currentIndex={currentIndex} onGo={onGo} data-open={spread > 0 || undefined} />
+      <VolumeDial className="bookpage__dial" books={books} currentIndex={currentIndex} onGo={onGo} marked={marked} data-open={spread > 0 || undefined} />
       {/* 내지 한 장: 책 옆에 놓인 종이. 색은 책의 대표색이 아니라 종이와 먹이다(어느 권에서나 같다) */}
       <div className="bookpage__sheet">
         <div ref={scroller} className="bookpage__column">

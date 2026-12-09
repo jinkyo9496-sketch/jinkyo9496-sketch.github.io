@@ -478,7 +478,7 @@
 
 .fbooks3d__canvas[data-flight='handoff'] {
   opacity: 0;
-  transition: opacity var(--flight-handoff, 180ms) linear;
+  transition: opacity var(--flight-handoff, 240ms) linear;
 }
 
 .fields[data-flight] :is(.fdial, .ftitles, .fields__foot) {
@@ -500,7 +500,7 @@
 }
 
 .fbooks3d__canvas[data-flight='depart'] {
-  animation: fields-appear var(--return-depart, 180ms) linear both;
+  animation: fields-appear var(--return-depart, 240ms) linear both;
 }
 
 .fields[data-flight='return'] :is(.fdial, .ftitles, .fields__foot) {

@@ -21,6 +21,13 @@ vi.mock('../src/intro/myeongMask', async (original) => ({
 }))
 import { makeMyeongMask } from '../src/intro/myeongMask'
 
+// 주크박스의 흐름만 본다: 편집자가 고르는 실제 문장 목록(일부 권은 문장이 없다, 2026-12-09)에 기대지 않도록
+// 모든 권에 길이가 서로 다른 시험 문장을 둔다
+vi.mock('../src/data/quotes', async () => {
+  const { books } = await import('../src/data/books')
+  return { quotes: books.map((b) => ({ no: b.no, text: `${b.no}권의 시험 문장이다.`.repeat(1 + (b.no % 3)), page: '1' })) }
+})
+
 const STAGE: JukeboxStage = {
   width: 1440,
   height: 900,

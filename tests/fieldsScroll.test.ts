@@ -6,6 +6,7 @@ import {
   releaseVelocity,
   restScroll,
   revealScroll,
+  returnScroll,
   rubberBand,
   scrollMoving,
   stepScroll,
@@ -205,6 +206,22 @@ describe('가려진 책이 보이게 넘기기 (revealScroll)', () => {
     expect(revealScroll(580, { left: 760, width: 180 }, width, MAX)).toBe(MAX)
     expect(revealScroll(30, { left: -200, width: 180 }, width, MAX)).toBe(0)
     expect(revealScroll(0, { left: 900, width: 180 }, width, 0)).toBe(0)
+  })
+})
+
+describe('책 페이지에서 돌아온 책은 메인 자리(빨간 선)에 (returnScroll. 2026-12-09)', () => {
+  const stops = [-40, 180, 404, 628, 852]
+
+  it('그 책이 멈출 자리로 줄을 넘겨 세운다', () => {
+    expect(returnScroll(2, stops, 852)).toBe(404)
+    expect(returnScroll(4, stops, 852)).toBe(852)
+  })
+
+  it('범위를 넘지 않는다: 첫 책은 0, 넘길 수 없는 줄은 0', () => {
+    expect(returnScroll(0, stops, 852)).toBe(0)
+    expect(returnScroll(4, stops, 600)).toBe(600)
+    expect(returnScroll(3, stops, 0)).toBe(0)
+    expect(returnScroll(9, stops, 852)).toBe(0)
   })
 })
 

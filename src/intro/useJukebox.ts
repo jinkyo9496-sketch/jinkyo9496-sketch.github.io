@@ -20,7 +20,7 @@ import {
   type JukeboxState,
 } from './jukebox'
 import { lineupLeftFor } from './lineup'
-import { jukeboxQuoteFor } from './jukeboxText'
+import { jukeboxPickable, jukeboxQuoteFor } from './jukeboxText'
 import type { LockupMove } from './logoFlight'
 import { PEEK_RATIO } from './peek'
 
@@ -255,15 +255,17 @@ export function useJukebox(
   const wait = jukeboxWaitMs(now, chars)
   const count = books.length
   const origin = setup?.origin ?? 0
+  // 문장이 없는 책은 뽑지 않는다(2026-12-09 편집자 요청)
+  const pickable = useMemo(() => jukeboxPickable(books), [books])
   useEffect(() => {
     if (!on || wait === null || hidden) return
     const id = setTimeout(() => {
       const roll = random ?? Math.random
-      const tick = { type: 'tick', count, origin, randomSteps: roll(), randomSide: roll(), randomQuote: (quoteRandom ?? Math.random)() } as const
+      const tick = { type: 'tick', count, origin, randomSteps: roll(), randomSide: roll(), randomQuote: (quoteRandom ?? Math.random)(), pickable } as const
       setState((s) => (s.on && s.phase === phase && s.round === round ? jukeboxAfter(s, tick) : s))
     }, wait)
     return () => clearTimeout(id)
-  }, [on, phase, round, wait, hidden, count, origin, random, quoteRandom])
+  }, [on, phase, round, wait, hidden, count, origin, random, quoteRandom, pickable])
 
   // 머물기 시작한 때: 잡았다 놓을 때 남은 머무는 시간을 여기서부터 잰다
   const holdAt = useRef(0)

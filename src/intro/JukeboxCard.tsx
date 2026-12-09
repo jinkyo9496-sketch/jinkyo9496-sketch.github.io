@@ -3,11 +3,13 @@ import { TABBED_ATTR } from '../app/tabbing'
 import { SHELF_HINT, usePointerHint } from '../chrome/PointerHint'
 import { blurbs as allBlurbs, type Blurb } from '../data/blurbs'
 import { books, volumeNo } from '../data/books'
+import { quotes as allQuotes } from '../data/quotes'
 import { lectureThumbFallbackSrc, lectureThumbSrc, lectureVideoFor, lectureVideoSrc } from '../data/lectureVideos'
 import { thumbToneOf, type ThumbTone } from './thumbTone'
 import { JUKEBOX, jukeboxPlayerBox, quoteChars, typedChars, type JukeboxBox, type JukeboxLayout } from './jukebox'
 import {
   JUKEBOX_NOTE,
+  JUKEBOX_QUOTE_MIN_PX,
   fitOneLine,
   jukeboxByline,
   jukeboxNoteFor,
@@ -104,6 +106,7 @@ export function JukeboxCard({
   const rootRef = useRef<HTMLDivElement>(null)
   const titleRef = useRef<HTMLParagraphElement>(null)
   const quoteRef = useRef<HTMLSpanElement>(null)
+  const measureRef = useRef<HTMLSpanElement>(null)
   const videoRef = useRef<HTMLButtonElement>(null)
   // 그 책의 한 줄: 주크박스가 고른 것. 받지 않았으면 처음 그려질 때 한 번 고른다(머무는 동안 바뀌지 않는다)
   const [own] = useState(() => (given === undefined ? jukeboxQuoteFor(no, (random ?? Math.random)()) : null))
@@ -140,11 +143,15 @@ export function JukeboxCard({
 
   // 문장: 상자의 높이를 넘으면 넘지 않을 때까지 조금씩 줄인다. 타이핑 중에도 글 전체(나온 글자 + 아직 나오지 않은 글자)가
   // 놓여 있어 늘 문장 전체로 잰다
+  // 이 화면의 문장 크기(2026-12-09 편집자 "1440x900이면 글자 크기를 좀 줄여주세요"): 모든 문장의 가장 긴 줄이 상자 폭에 들게
+  // 기본 크기에서 줄인다. 모든 문장이 같은 크기다(그 문장의 길이로 정하지 않는다). 가장 긴 줄이 들어가는 넓은 화면에서는 기본 크기 그대로
   useLayoutEffect(() => {
     const el = quoteRef.current
     if (!el) return
-    shrinkToFit(quoteSize, (size) => {
+    const start = quoteCap(measureRef.current, quoteSize, quoteWidth)
+    shrinkToFit(start, (size) => {
       el.style.fontSize = px(size)
+      // 여기서는 높이만 본다: 폭은 위의 `quoteCap`이 모든 문장에 같은 크기로 맞췄다(문장마다 폭으로 줄이지 않는다. 2026-12-09 편집자)
       return el.offsetHeight <= quoteHeight
     })
   }, [quoteSize, quoteHeight, quoteWidth, quote, fonts])
@@ -276,7 +283,8 @@ export function JukeboxCard({
       </div>
       {quote && (
         <p className="juke__quote" style={boxStyle(layout.quote)}>
-          <span className="sr-only">{quote}</span>
+          <span ref={measureRef} className="juke__measure" aria-hidden="true" />
+          <span className="sr-only">{quote.replace(/\n/g, ' ')}</span>
           <span ref={quoteRef} className="juke__quote-text" aria-hidden="true" {...zone('quote')}>
             <span className="juke__typed">{shown}</span>
             <span className="juke__untyped">{rest}</span>
@@ -367,4 +375,28 @@ export function JukeboxCard({
       {tip.node}
     </div>
   )
+}
+
+/**
+ * 이 화면의 문장 크기: 모든 문장의 줄 가운데 가장 긴 줄이 상자 폭을 넘으면, 비례로 어림해 줄인 뒤 아직 넘치는 줄이 있으면 0.1px씩 더 내린 크기.
+ * 화면에 보이는 글과 같은 글꼴·자간(`.juke__quote`에서 물려받는다)으로 실제 크기에서 잰다. 잴 수 없으면 기본 크기
+ */
+function quoteCap(el: HTMLSpanElement | null, base: number, boxWidth: number): number {
+  if (!el) return base
+  const widthAt = (line: string, size: number) => {
+    el.style.fontSize = px(size)
+    el.textContent = line
+    return el.offsetWidth
+  }
+  const lines = allQuotes.flatMap((quote) => quote.lines ?? [quote.text])
+  const widestAt = (size: number) => Math.max(0, ...lines.map((line) => widthAt(line, size)))
+  const longestPx = widestAt(base)
+  let size = base
+  if (longestPx > boxWidth) {
+    // 비례로 어림한 뒤 넘치면 0.1px씩 더 내린다(자간은 글자 크기를 따라 줄지 않아 줄의 순위가 바뀔 수 있으니 모든 줄을 다시 잰다)
+    size = Math.floor(((base * boxWidth) / longestPx) * 10) / 10
+    while (size > JUKEBOX_QUOTE_MIN_PX && widestAt(size) > boxWidth) size = Math.round((size - 0.1) * 10) / 10
+  }
+  el.textContent = ''
+  return size
 }

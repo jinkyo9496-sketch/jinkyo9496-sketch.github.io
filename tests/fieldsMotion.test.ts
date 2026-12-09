@@ -860,15 +860,15 @@ describe('책을 누르면 들려서 책 페이지의 자리로 날아간다 (fl
   const from = fieldBookPose(rowPlan(philosophy), philosophy, 1, 99999)
   const total = flightTotalMs()
 
-  it('시간: 들림 150~200ms, 날아감 600~700ms, 전체 900ms 안팎. 책 페이지의 잠금은 교차까지 덮는다', () => {
-    expect(F.liftMs).toBeGreaterThanOrEqual(150)
-    expect(F.liftMs).toBeLessThanOrEqual(200)
-    expect(F.flyMs).toBeGreaterThanOrEqual(600)
-    expect(F.flyMs).toBeLessThanOrEqual(700)
+  it('시간: 들림 220~260ms, 날아감 840~920ms, 전체 1100ms 안팎(2026-12-09 편집자 "책이 너무 빨리 이동합니다": 약 1.33배로 늦췄다). 책 페이지의 잠금은 교차까지 덮는다', () => {
+    expect(F.liftMs).toBeGreaterThanOrEqual(220)
+    expect(F.liftMs).toBeLessThanOrEqual(260)
+    expect(F.flyMs).toBeGreaterThanOrEqual(840)
+    expect(F.flyMs).toBeLessThanOrEqual(920)
     expect(total).toBe(F.liftMs + F.flyMs)
-    expect(Math.abs(total - 900)).toBeLessThanOrEqual(100)
-    expect(F.handoffMs).toBeGreaterThanOrEqual(150)
-    expect(F.handoffMs).toBeLessThanOrEqual(200)
+    expect(Math.abs(total - 1120)).toBeLessThanOrEqual(100)
+    expect(F.handoffMs).toBeGreaterThanOrEqual(220)
+    expect(F.handoffMs).toBeLessThanOrEqual(260)
     expect(BOOK_FLY_MS).toBeGreaterThanOrEqual(total + F.handoffMs)
   })
 

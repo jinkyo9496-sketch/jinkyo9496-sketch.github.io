@@ -50,7 +50,18 @@ export function jukeboxQuoteFor(no: number, random: number, list: readonly Quote
   const mine = list.filter((quote) => quote.no === no)
   if (mine.length === 0) return null
   // 무작위 값이 1이어도(Math.random은 1을 주지 않지만) 목록을 넘지 않게
-  return mine[Math.min(mine.length - 1, Math.max(0, Math.floor(random * mine.length)))].text
+  const quote = mine[Math.min(mine.length - 1, Math.max(0, Math.floor(random * mine.length)))]
+  // 편집자가 정한 줄(2026-12-09)이 있으면 그 자리에 줄바꿈 문자를 넣는다: 주크박스는 이 줄대로만 줄을 바꾼다
+  return quote.lines && quote.lines.length > 0 ? quote.lines.join('\n') : quote.text
+}
+
+/**
+ * 주크박스가 뽑을 수 있는 책(순번마다 참/거짓): 문장이 하나라도 있는 책만 뽑는다(2026-12-09 편집자 요청).
+ * 문장이 없는 권(편집자가 '뽑을 문장 없음'으로 둔 책)은 줄에는 있지만 뽑히지 않는다
+ */
+export function jukeboxPickable(books: readonly { no: number }[], list: readonly Quote[] = allQuotes): boolean[] {
+  const withQuote = new Set(list.map((quote) => quote.no))
+  return books.map((book) => withQuote.has(book.no))
 }
 
 /** 돌린 글의 뒤쪽: 소속 뒤에 저자 이름("지음" 없음). 소속이 없는 권은 이름만 */

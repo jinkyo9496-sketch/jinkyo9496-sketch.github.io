@@ -119,6 +119,12 @@ const RETURN_ORDER: readonly FlightPhase[] = ['settle', 'depart', 'return', null
  * 겹쳐 넘어가는 시간. 닫을 때(거꾸로): 겹쳐 넘어오는 시간, 바탕색이 걷히는 때와 걸리는 시간(책이 날기 시작한 뒤부터 잰다),
  * 다이얼이 다시 나타나는 때(바탕색이 다 걷힌 뒤)와 걸리는 시간(책이 놓일 때까지)
  */
+/** 그 권이 속한 학문의 권 번호들(책 페이지 다이얼의 조금 높은 선. 2026-12-09). 학문에 없는 권이면 없음 */
+const fieldNosOf = (no: number | undefined) => {
+  const at = no === undefined ? null : fieldIndexOfBook(no)
+  return at === null ? undefined : fields[at].nos
+}
+
 const FLIGHT_STYLE = {
   '--fly-veil-at': `${FIELDS_FLIGHT.liftMs + FIELDS_FLIGHT.flyMs * FIELDS_FLIGHT.veilFrom}ms`,
   '--fly-veil-ms': `${FIELDS_FLIGHT.flyMs * (FIELDS_FLIGHT.veilTo - FIELDS_FLIGHT.veilFrom)}ms`,
@@ -956,6 +962,8 @@ function Site({ blurbs, initial, renderer = 'auto', createScene, createFieldsSce
                 )
               }
               onGo={goByDial}
+              // 분류 보기에서 연 책 페이지: 휠·←/→가 그 학문의 책 안에서 돈다. 다이얼에서 그 책들의 선을 조금 높여 보인다(2026-12-09)
+              marked={pageOrigin === 'fields' ? fieldNosOf(books[index]?.no) : undefined}
               blurbs={blurbs}
               entrance={pageEntry === 'direct' ? 'direct' : 'open'}
               leaving={!pageOpen}

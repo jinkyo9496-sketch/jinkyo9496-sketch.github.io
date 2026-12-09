@@ -86,6 +86,39 @@ describe('VolumeDial: the dial shared by the shelf and the book page', () => {
   })
 })
 
+describe('VolumeDial: 한 무리의 선만 조금 높게 (2026-12-09 편집자: 분류에서 연 책 페이지)', () => {
+  const css = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
+
+  it('marked(권 번호)에 든 책의 선에만 data-group을 붙인다. 없으면 아무 선에도 없다', () => {
+    const { rerender } = render(<VolumeDial books={books} currentIndex={10} onGo={vi.fn()} marked={[3, 11, 20]} />)
+    expect(ticks().filter((t) => t.hasAttribute('data-group')).map((t) => t.getAttribute('aria-label'))).toEqual(
+      [3, 11, 20].map((no) => `${no}권 ${books[no - 1].title}`),
+    )
+    expect(dial()).toHaveAttribute('data-marked')
+    rerender(<VolumeDial books={books} currentIndex={10} onGo={vi.fn()} />)
+    expect(ticks().some((t) => t.hasAttribute('data-group'))).toBe(false)
+    expect(dial()).not.toHaveAttribute('data-marked')
+  })
+
+  it('그 선들은 밑단이 그대로이고 위로만 자란다. 포인터 삼각형은 그만큼 올라가 선에 닿지 않는다 (2026-12-09 편집자 "밑선은 늘어나지 않고 위로만")', () => {
+    const chrome = css('../src/chrome/chrome.css')
+    // 선의 밑단은 기본 높이로 잰다(높이가 달라도 밑단이 같은 줄)
+    expect(chrome).toMatch(/\.dial__tick::before\s*\{[^}]*bottom:\s*calc\(50% - var\(--tick-h-base\) \/ 2\)/)
+    expect(chrome).toMatch(/\.dial\s*\{[^}]*--tick-rise:\s*4px/)
+    const group = chrome.match(/\.dial__tick\[data-group\]\s*\{([^}]*)\}/)?.[1] ?? ''
+    expect(group).toMatch(/--tick-h:\s*calc\(var\(--tick-h-base\) \+ var\(--tick-rise\)\)/)
+    const pointer = chrome.match(/\.dial\[data-marked\] \.dial__pointer\s*\{([^}]*)\}/)?.[1] ?? ''
+    expect(pointer).toMatch(/bottom:\s*calc\(50% \+ var\(--tick-h-base\) \/ 2 \+ var\(--tick-rise\) \+ 3px\)/)
+  })
+
+  it('그 선들은 평소보다 조금 높다: --tick-h를 키운다(포인터를 올리면 거기서 더 높아진다)', () => {
+    const chrome = css('../src/chrome/chrome.css')
+    const rule = chrome.match(/\.dial__tick\[data-group\]\s*\{([^}]*)\}/)?.[1] ?? ''
+    expect(rule).toMatch(/--tick-h:\s*calc\(var\(--tick-h-base\)\s*\+\s*var\(--tick-rise\)\)/)
+    expect(chrome).toMatch(/\.dial\s*\{[^}]*--tick-h-base:\s*12px;[^}]*--tick-h:\s*var\(--tick-h-base\)/)
+  })
+})
+
 describe('VolumeDial colours (tokens only)', () => {
   const css = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
 

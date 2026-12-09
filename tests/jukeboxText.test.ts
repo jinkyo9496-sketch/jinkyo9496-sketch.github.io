@@ -27,10 +27,10 @@ describe('jukeboxQuoteFor: 그 책의 한 줄', () => {
   it('그 권의 문장 가운데 하나를 무작위 값으로 고른다', () => {
     const mine = quotes.filter((q) => q.no === 15)
     expect(mine.length).toBeGreaterThan(1)
-    expect(jukeboxQuoteFor(15, 0)).toBe(mine[0].text)
-    expect(jukeboxQuoteFor(15, 0.999)).toBe(mine.at(-1)!.text)
+    expect(jukeboxQuoteFor(15, 0)).toBe(mine[0].lines!.join('\n'))
+    expect(jukeboxQuoteFor(15, 0.999)).toBe(mine.at(-1)!.lines!.join('\n'))
     // 1이 와도 목록을 넘지 않는다
-    expect(jukeboxQuoteFor(15, 1)).toBe(mine.at(-1)!.text)
+    expect(jukeboxQuoteFor(15, 1)).toBe(mine.at(-1)!.lines!.join('\n'))
   })
 
   it('문장이 없는 권이면 null', () => {
@@ -38,8 +38,9 @@ describe('jukeboxQuoteFor: 그 책의 한 줄', () => {
     expect(jukeboxQuoteFor(1, 0.5, [])).toBeNull()
   })
 
-  it('모든 권에 문장이 있다', () => {
-    for (const book of books) expect(jukeboxQuoteFor(book.no, 0.5), `${book.no}권`).toBeTruthy()
+  it('문장이 없는 권은 편집자가 정한 열 권뿐이다(2026-12-09: 뽑을 문장이 없는 책으로 둔다)', () => {
+    const empty = books.filter((book) => jukeboxQuoteFor(book.no, 0.5) === null).map((book) => book.no)
+    expect(empty).toEqual([16, 20, 22, 29, 33, 34, 35, 36, 39, 44])
   })
 })
 
@@ -192,10 +193,11 @@ describe('편집자의 한 마디(2026-12-07 편집자 조정)', () => {
   })
 
   // 2026-12-07 편집자 요청으로 문장의 글자를 약 6% 줄인 뒤: 좁은 화면(폭 1024)에서 한 마디 13px / 문장 25px = 0.52
-  it('문장(명언)보다 눈에 띄지 않는다: 다섯 화면 모두 문장의 기본 글자 크기의 55%보다 작다', () => {
+  // 2026-12-09 편집자 요청으로 문장을 2%·4.2%로 더 줄인 뒤: 좁은 화면(폭 1024)에서 한 마디 13px / 문장 20.5px = 0.63
+  it('문장(명언)보다 눈에 띄지 않는다: 다섯 화면 모두 문장의 기본 글자 크기의 65%보다 작다', () => {
     for (const [width, height, peek] of SIZES) {
       const l = jukeboxLayoutFor({ width, height, peek, coverAspect: books[0].coverAspect, lockupWidth: 552, lockupHeight: 255 })
-      expect(jukeboxNoteSize('가', l.note, width)).toBeLessThan(l.quoteSize * 0.55)
+      expect(jukeboxNoteSize('가', l.note, width)).toBeLessThan(l.quoteSize * 0.65)
     }
   })
 })

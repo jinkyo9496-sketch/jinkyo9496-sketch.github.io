@@ -11,6 +11,13 @@ import type { JukeboxStage } from '../src/intro/useJukebox'
 import { JUKEBOX_FLIGHT, jukeboxFlightMs } from '../src/shelf3d/jukeboxMotion'
 import type { SceneFactory, SceneJukebox, ScenePage, ShelfSceneHandle } from '../src/shelf3d/sceneTypes'
 
+// 주크박스의 흐름만 본다: 편집자가 고르는 실제 문장 목록(일부 권은 문장이 없다, 2026-12-09)에 기대지 않도록
+// 모든 권에 길이가 서로 다른 시험 문장을 둔다
+vi.mock('../src/data/quotes', async () => {
+  const { books } = await import('../src/data/books')
+  return { quotes: books.map((b) => ({ no: b.no, text: `${b.no}권의 시험 문장이다.`.repeat(1 + (b.no % 3)), page: '1' })) }
+})
+
 /**
  * 웰컴의 주크박스에서 뽑힌 책 ↔ 책 페이지(2026-12-07 3차 편집자 요청)와 App:
  * 앞표지를 누르면 그 책이 그 자리에서 들려 책 페이지의 자리로 날아가고(서가를 거치지 않는다) 닿은 뒤 책 페이지가 펼쳐진다.

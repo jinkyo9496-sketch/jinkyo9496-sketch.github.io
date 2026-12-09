@@ -8,12 +8,12 @@ import {
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react'
-import { books, type Book } from '../data/books'
+import type { Book } from '../data/books'
 import { fieldBooks, fieldIndexOfBook, fields, type Field } from '../data/fields'
 import { dragAxis, isModalOpen, isTypingTarget } from '../shelf/useShelfGestures'
 import { play } from '../sound/play'
-import { CURRENT_REST, currentSilhouette } from '../shelf3d/motion'
 import { nearestStop } from '../fields/bandFollow'
+import { SHELF_HINT, usePointerHint } from '../chrome/PointerHint'
 import { edgeFadeWidth, FIELDS_LAYOUT, fieldsView, type CanvasFrame } from './motion'
 import { createFieldsScene } from './scene'
 import type { FieldsFlight, FieldsReturn, FieldsReturnStep, FieldsRow, FieldsSceneFactory, FieldsSceneHandle } from './sceneTypes'
@@ -102,20 +102,15 @@ const MAX_SCROLL_FRAME_MS = 64
 const WHEEL_LINE_PX = 16
 
 const STILL: ScrollMotion = { pos: 0, vel: 0, target: null }
-/** WebGL 컨텍스트를 잃은 뒤 돌아오기를 기다리는 시간(ms). 넘으면 평면 표지로 물러난다(서가와 같은 값) */
-/**
- * 서가의 가운데 책이 화면에서 보이는 높이(px): 쉬는 자세(16° 돌아 앞으로 나옴)의 윤곽 위아래(`shelf3d/motion.ts`의
- * `currentSilhouette`). 책의 비율은 서가 책들의 가운데 값으로 잰다(권마다 조금씩 다르다: 분류의 책 크기가 서가의 어느 책을
- * 보던 중인지에 따라 바뀌지 않게). 2026-12-08 8차
- */
-const mid = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]
-const LOOK_COVER = mid(books.map((b) => b.coverAspect))
-const LOOK_SPINE = mid(books.map((b) => b.spineAspect))
-export function shelfLookHeight(bookHeight: number): number {
-  const s = currentSilhouette({ coverWidth: bookHeight * LOOK_COVER, spineWidth: bookHeight * LOOK_SPINE, bookHeight, yaw: CURRENT_REST.yaw })
-  return s.bottom - s.top
-}
 
+/**
+ * 분류의 책 높이(px) = 서가 책의 높이(서가 칸의 `--book-h`) 그대로. 1918×1000에서 660px.
+ * **편집자가 바꾸라고 하기 전에는 바꾸지 않는다**(2026-12-09 "이건 바뀌지 않게 해주세요" → "692로 해봐" → "좀 줄여봐" → 660px 선택).
+ */
+export function shelfLookHeight(bookHeight: number): number {
+  return bookHeight
+}
+/** WebGL 컨텍스트를 잃은 뒤 돌아오기를 기다리는 시간(ms). 넘으면 평면 표지로 물러난다(서가와 같은 값) */
 export const CONTEXT_RESTORE_WAIT_MS = 1500
 
 /**
@@ -204,6 +199,10 @@ export function FieldBooks3D({
     },
     [tellPoint],
   )
+  // 책 위에서 마우스 포인터가 멈추면 포인터 옆에 서가와 같은 "자세히 보기"가 나온다(2026-12-09 편집자 요청. `chrome/PointerHint.tsx`).
+  // 다 선 줄의 책 위에서만 기다리고, 책 밖·끌기·누름·나감에서 거둔다
+  const tip = usePointerHint(SHELF_HINT)
+  const dropTip = tip.drop
   const syncMore = useCallback(() => {
     const max = live.current.row?.max ?? 0
     const at = motion.current.target ?? motion.current.pos
@@ -353,6 +352,8 @@ export function FieldBooks3D({
   // 캔버스는 이 화면(`.screen`) 전체를 덮는다: 날아가는 책이 책 자리 밖(책 페이지에서 책이 떠 있는 자리)까지 간다.
   // 화면을 찾지 못하면(이 컴포넌트만 따로 쓸 때) 캔버스는 책 자리와 같다
   const [box, setBox] = useState<{ width: number; height: number; pixelRatio: number; canvas: CanvasFrame; book?: number } | null>(null)
+  /** 다시 재기(분류에 들어설 때 부른다: 서가가 이 컴포넌트보다 늦게 생겼거나 그 사이 책 높이가 바뀌었을 수 있다. 2026-12-09) */
+  const remeasure = useRef<() => void>(() => {})
   useLayoutEffect(() => {
     const root = rootRef.current
     if (!root) return
@@ -368,10 +369,13 @@ export function FieldBooks3D({
           ? { width: screen.clientWidth, height: screen.clientHeight, left: at.left - whole.left, top: at.top - whole.top }
           : { width, height, left: 0, top: 0 }
       // 서가의 책 높이(서가 칸의 `--book-h`): 분류의 책도 그 크기로 그린다(2026-12-08). 잴 수 없으면 적지 않는다
-      // 서가의 가운데 책은 책등 줄보다 앞으로 나와(CURRENT_POP) 원근 때문에 그만큼 크게 보인다: 분류의 책은 그 보이는 크기로 그린다
+      // [지난 값] 서가의 가운데 책은 책등 줄보다 앞으로 나와(CURRENT_POP) 원근 때문에 그만큼 크게 보인다: 분류의 책은 그 보이는 크기로 그린다
       // (2026-12-08 4차 편집자 "분류의 책 크기는 서가의 책 크기랑 맞춰주세요")
-      // [바뀜 같은 날 8차 편집자 "분류에서 책 크기가 또 작아졌네요. 다시 돌려주세요"] 가운데 책은 앞으로 나온 데다 16° 돌아 있어
-      // 책등 쪽 모서리가 앞표지 면보다 더 크게 보인다: 그 윤곽의 높이(`shelfLookHeight`)에 맞춘다
+      // [바뀜 같은 날 8차] 가운데 책의 윤곽(16° 돌아 앞으로 나온 모서리) 높이에 맞췄더니, 정면 표지가 서가 책보다 넓고 커 보였다
+      // [바뀜 2026-12-09 편집자 "서가 책 높이 660px"] 서가 책의 높이(`--book-h`) 그대로 그렸다
+      // [바뀜 같은 날 편집자 "719px로 되돌림"] 다시 8차의 윤곽 높이로 그렸다
+      // [바뀜 같은 날 편집자 "692로 해봐"] 4차의 앞표지 면 높이(692px)로 그렸다
+      // [바뀜 같은 날 편집자 "좀 줄여봐" → 660px 선택] 서가 책 높이 그대로(`shelfLookHeight`, 660px). 편집자가 바꾸라기 전엔 바꾸지 않는다
       const shelfBook = parseFloat(shelfOf()?.style.getPropertyValue('--book-h') ?? '')
       const book = shelfBook > 0 ? shelfLookHeight(shelfBook) : undefined
       // 서가의 책이 칸 가운데보다 올라가 있는 양: 분류의 책도 같은 높이에 놓는다(`fields.css`의 --fbook-lift)
@@ -392,21 +396,36 @@ export function FieldBooks3D({
           : next,
       )
     }
-    measure()
-    window.addEventListener('resize', measure)
-    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null
+    // 서가의 책 높이가 바뀌면(창 크기) 다시 잰다. 서가 칸이 나중에 생기거나 바뀌면 지켜보는 곳도 옮긴다
+    // (앱을 처음 열 때 서가보다 먼저 재면 지켜볼 곳이 없어, 창 크기가 바뀐 뒤 옛 높이로 남았다: 1918×1000에서 438px. 2026-12-09)
+    const styleWatch = typeof MutationObserver !== 'undefined' ? new MutationObserver(() => remeasure.current()) : null
+    let watched: HTMLElement | null = null
+    remeasure.current = () => {
+      const shelf = shelfOf()
+      if (shelf !== watched) {
+        styleWatch?.disconnect()
+        if (shelf) styleWatch?.observe(shelf, { attributes: true, attributeFilter: ['style'] })
+        watched = shelf
+      }
+      measure()
+    }
+    const again = () => remeasure.current()
+    again()
+    window.addEventListener('resize', again)
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(again) : null
     observer?.observe(root)
     if (screen) observer?.observe(screen)
-    // 서가의 책 높이가 바뀌면(창 크기) 다시 잰다
-    const shelf = shelfOf()
-    const styleWatch = shelf && typeof MutationObserver !== 'undefined' ? new MutationObserver(measure) : null
-    if (shelf) styleWatch?.observe(shelf, { attributes: true, attributeFilter: ['style'] })
     return () => {
+      remeasure.current = () => {}
       styleWatch?.disconnect()
-      window.removeEventListener('resize', measure)
+      window.removeEventListener('resize', again)
       observer?.disconnect()
     }
   }, [])
+  // 분류에 들어설 때 다시 잰다(서가의 지금 책 높이로)
+  useLayoutEffect(() => {
+    if (active) remeasure.current()
+  }, [active])
   useEffect(() => {
     if (!scene || !box || box.width <= 0 || box.height <= 0) return
     live.current.width = box.width
@@ -607,8 +626,16 @@ export function FieldBooks3D({
   }
   /** 끄는 줄이 끝을 넘어 저항에 닿아 있는가(닿는 순간 한 번만 소리 자리 `rowEnd`를 부른다. 2026-11-25 효과음) */
   const pastEnd = useRef(false)
+  // 날아가는·돌아오는 전환이 시작되거나 화면이 가려지면, 포인터가 그대로 있어도 안내 글과 기다리던 것을 거둔다.
+  // 포인터를 올렸던 책도 잊는다(2026-12-09): 돌아온 뒤 제목 띠가 누를 때 올려 둔 책이 아니라 메인 자리의 책을 먹색으로 칠한다
+  useEffect(() => {
+    if (flight === null && active) return
+    dropTip()
+    hoverBook(null)
+  }, [flight, active, dropTip, hoverBook])
   const pointer = {
     onPointerDown: (e: ReactPointerEvent<HTMLDivElement>) => {
+      tip.drop()
       drag.current = null
       dragged.current = false
       pastEnd.current = false
@@ -631,11 +658,13 @@ export function FieldBooks3D({
       const d = drag.current
       if (!d || d.id !== e.pointerId) {
         // 끌지 않는 동안: 포인터가 책 위에 있으면 누를 수 있다는 표시를 하고, 마우스라면 그 책이 살짝 돈다
-        if (e.pointerType === 'touch') return
+        if (e.pointerType === 'touch') return tip.drop()
         const [x, y] = localPoint(e, e.currentTarget)
         const over = sceneRef.current?.bookAt(x, y) ?? null
         e.currentTarget.dataset.over = over !== null ? 'book' : ''
         if (e.pointerType === 'mouse') hoverBook(live.current.row ? over : null)
+        if (e.pointerType === 'mouse' && live.current.row && over !== null) tip.rest(e.clientX, e.clientY)
+        else tip.drop()
         return
       }
       const dx = e.clientX - d.x
@@ -669,8 +698,10 @@ export function FieldBooks3D({
     onPointerLeave: (e: ReactPointerEvent<HTMLDivElement>) => {
       if (!drag.current) e.currentTarget.dataset.over = ''
       hoverBook(null)
+      tip.drop()
     },
     onClick: (e: ReactMouseEvent<HTMLDivElement>) => {
+      tip.drop()
       // 책 버튼에서 온 클릭(키보드의 Enter·Space)은 그 버튼이 처리한다
       if (e.target instanceof Element && e.target.closest('.fbooks3d__book, .fbooks3d__next, .fbooks3d__prev')) return
       if (dragged.current) {
@@ -727,6 +758,7 @@ export function FieldBooks3D({
     onPointerEnter: (e: ReactPointerEvent<HTMLButtonElement>) => {
       e.currentTarget.parentElement!.dataset.over = ''
       hoverBook(null)
+      tip.drop()
     },
   }
 
@@ -753,6 +785,7 @@ export function FieldBooks3D({
       {more && flight === null && (
         <button ref={nextRef} className="fbooks3d__next" aria-label="다음 책 보기" onClick={() => stepBy(1)} {...edge} />
       )}
+      {tip.node}
     </div>
   )
 }

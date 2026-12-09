@@ -147,8 +147,8 @@ describe('주크박스의 글: 한 줄 문장', () => {
     render(<Intro onOpenShelf={() => {}} jukebox={view()} random={() => 0.999} />)
     const quote = q('.juke__quote')!
     expect(quote).toHaveTextContent(mine.at(-1)!.text)
-    // 화면의 글(타이핑된 글자 + 아직 나오지 않은 글자)은 문장 그대로다
-    expect(q('.juke__quote-text')!.textContent).toBe(mine.at(-1)!.text)
+    // 화면의 글(타이핑된 글자 + 아직 나오지 않은 글자)은 문장 그대로다: 편집자가 정한 줄마다 줄바꿈 문자(2026-12-09)
+    expect(q('.juke__quote-text')!.textContent).toBe(mine.at(-1)!.lines!.join('\n'))
     expect(px(quote, 'left')).toBeCloseTo(LAYOUT.quote.left, 0)
     expect(px(quote, 'top')).toBeCloseTo(LAYOUT.quote.top, 0)
     expect(px(quote, 'width')).toBeCloseTo(LAYOUT.quote.width, 0)
@@ -167,8 +167,8 @@ describe('주크박스의 글: 한 줄 문장', () => {
   })
 
   it('주크박스가 고른 문장(view.quote)이 있으면 그 문장을 놓는다(머무는 시간을 그 문장의 길이로 잰다)', () => {
-    render(<Intro onOpenShelf={() => {}} jukebox={view({ quote: mine[2].text })} random={() => 0} />)
-    expect(q('.juke__quote-text')!.textContent).toBe(mine[2].text)
+    render(<Intro onOpenShelf={() => {}} jukebox={view({ quote: mine[1].text })} random={() => 0} />)
+    expect(q('.juke__quote-text')!.textContent).toBe(mine[1].text)
   })
 
   it('문장이 없으면(null) 문장 자리가 없다', () => {

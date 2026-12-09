@@ -342,7 +342,10 @@
   --dial-dim: 1;
   --tick-gap: clamp(3px, 0.4vw, 6px);
   --tick-w: calc(2px + var(--tick-gap));
-  --tick-h: 12px;
+  --tick-h-base: 12px;
+  --tick-h: var(--tick-h-base);
+  /* 한 무리의 선(`data-group`)이 위로 더 자라는 양 */
+  --tick-rise: 4px;
 
   position: relative;
   width: min(calc((var(--dial-count) * 2 - 1) * var(--tick-w)), var(--dial-max, 100%));
@@ -373,6 +376,11 @@
   pointer-events: none;
 }
 
+/* 한 무리의 선이 있는 다이얼: 포인터를 그 선들이 자란 만큼 올린다(지금 책의 선도 그 무리라 닿지 않게. 2026-12-09) */
+.dial[data-marked] .dial__pointer {
+  bottom: calc(50% + var(--tick-h-base) / 2 + var(--tick-rise) + 3px);
+}
+
 .dial__tick {
   position: relative;
   flex: none;
@@ -390,7 +398,7 @@
 .dial__tick::before {
   content: '';
   position: absolute;
-  bottom: calc(50% - var(--tick-h) / 2);
+  bottom: calc(50% - var(--tick-h-base) / 2);
   left: 50%;
   width: 2px;
   height: var(--tick-h);
@@ -412,6 +420,12 @@
 
 .dial__tick[data-current] {
   cursor: default;
+}
+
+/* 한 무리의 선(`data-group`)은 조금 높다: 분류 보기에서 연 책 페이지에서 휠·←/→가 도는 그 학문의 책들(2026-12-09 편집자 요청).
+   밑단은 다른 선과 같고 위로만 `--tick-rise`만큼 자란다(같은 날 편집자 "밑선은 늘어나지 않고 위로만"). 포인터를 올리면 거기서 4px 더 */
+.dial__tick[data-group] {
+  --tick-h: calc(var(--tick-h-base) + var(--tick-rise));
 }
 
 /* Tab으로 다니지 않을 때는 브라우저 기본 포커스 테두리도 그리지 않는다(아래 규칙이 Tab일 때의 링을 그린다) */

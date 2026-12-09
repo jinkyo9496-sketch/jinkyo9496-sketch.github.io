@@ -47,7 +47,7 @@ import {
   type ReturnFrame,
   type RowPlan,
 } from './motion'
-import { FIELDS_SCROLL, revealScroll } from './scroll'
+import { FIELDS_SCROLL, returnScroll } from './scroll'
 import type {
   FieldsFlight,
   FieldsReturn,
@@ -689,7 +689,8 @@ export function createFieldsScene({ canvas, colors, field, onRow }: FieldsSceneO
 
   /**
    * 책 페이지를 닫았다: 그 학문의 줄을 다 돌아 선 모습으로 바로 세우고(서랍에서 나오지 않는다), index번째 책만 책 페이지의
-   * 자리에서 날려 보내 제자리에 놓는다. 그 책이 끌어 넘겨야 보이는 자리면 줄을 처음부터 보이게 넘겨 세운다
+   * 자리에서 날려 보내 제자리에 놓는다. 줄은 그 책이 메인 자리(빨간 선)에 서게 넘겨 세운다(`returnScroll`. 2026-12-09:
+   * 전에는 그 책이 겨우 보일 만큼만 넘겨 오른쪽 끝에 걸렸다)
    */
   function flyIn(next: SceneField, index: number, plan: FieldsReturn, onStep: (step: FieldsReturnStep) => void) {
     if (disposed || !view || !stage) return false
@@ -705,8 +706,7 @@ export function createFieldsScene({ canvas, colors, field, onRow }: FieldsSceneO
     direction = { current: { item: run, at: run.total }, leaving: null, pending: null }
     prepare(run)
     const max = scrollRange(run.sizes, view)
-    const standing = facingBookBox(run.plan, run.sizes, index, view, 0)
-    scroll = max > 0 ? revealScroll(0, standing, view.width, max * view.pxPerUnit) / view.pxPerUnit : 0
+    scroll = returnScroll(index, scrollStops(run.sizes, view), max)
     const stood = fieldBookPose(run.plan, run.sizes, index, run.total, 0)
     const rest: FieldBookPose = { position: [stood.position[0] - scroll, stood.position[1], stood.position[2]], quaternion: stood.quaternion }
     const book = run.books[index]

@@ -132,6 +132,14 @@ export function revealScroll(scroll: number, box: { left: number; width: number 
 }
 
 /**
+ * 책 페이지를 닫아 그 책이 날아서 돌아올 때 줄을 세울 스크롤(2026-12-09 편집자 "우측 멀리 있는 책을 … 돌아오면 그 책이 메인 자리에"):
+ * 그 책이 멈출 자리(stops[index], 책 가운데 − 빨간 선) = 그 책이 빨간 선에 서고 제목이 먹색이 된다. 범위(0~max)를 넘지 않는다
+ */
+export function returnScroll(index: number, stops: readonly number[], max: number) {
+  return max > 0 ? clamp(stops[index] ?? 0, 0, max) : 0
+}
+
+/**
  * 분류 보기의 끝에서 저자 화면으로 내려갈 때(2026-12-08 편집자 요청) 줄을 놓을 스크롤: 맨 앞에 보이는 책(오른쪽 끝이 책 자리의
  * 왼쪽 끝을 넘어 보이는 첫 책)의 왼쪽이 서랍 입구에서 옅어지는 폭(fade) 안에 걸려 있으면, 그 책이 멈출 자리(stops)로 되돌린다:
  * 줄이 오른쪽으로 밀려 그 책의 앞표지가 다 보인다. 이미 다 보이면 그대로다. boxes는 지금 스크롤에서 책마다의 화면 자리

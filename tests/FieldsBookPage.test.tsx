@@ -213,6 +213,27 @@ describe('분류 화면의 3D 책 → 책 페이지 (WebGL, 책을 날릴 수 �
     expect(fieldsTitle()).toHaveFocus()
   })
 
+  it('분류에서 연 책 페이지의 권수 다이얼은 그 학문의 책 선만 조금 높다(data-group). 서가에서 연 책 페이지에는 없다 (2026-12-09)', async () => {
+    const { clickBook, user } = await setup()
+    clickBook(1) // 31권(환경)
+    tick(BOOK_FLY_MS + 10)
+    const grouped = () => Array.from(document.querySelectorAll('.bookpage__dial .dial__tick[data-group]')).map((t) => t.getAttribute('aria-label'))
+    const env = fields.find((f) => f.name === '환경')!
+    const expected = fieldBooks(env)
+      .map((b) => b.no)
+      .sort((a, b) => a - b)
+      .map((no) => `${no}권 ${books[no - 1].title}`)
+    expect(grouped()).toEqual(expected)
+    fireEvent.keyDown(window, { key: 'Escape' })
+    tick(3000)
+    fireEvent.click(screen.getByRole('button', { name: '서가로 보기' }))
+    tick(3000)
+    await user.click(shelfCentre())
+    tick(BOOK_OPEN_MS + 10)
+    expect(document.querySelector('.bookpage__dial')).not.toBeNull()
+    expect(grouped()).toEqual([])
+  })
+
   it('닫은 뒤 서가에 가서 연 책 페이지는 서가로 돌아간다', async () => {
     const { clickBook, user } = await setup()
     clickBook(1)

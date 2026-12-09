@@ -83,12 +83,21 @@ export function typedChars(elapsedMs: number, total: number): number {
  * 처음 뽑는 책의 순번(0부터. 2026-12-07 편집자 조정): `firstFrom`~`firstTo`권(20~40권) 가운데 무작위 값 `random`(0~1)으로
  * 고르게 고른다. 주크박스가 시작할 때마다(페이지가 처음 떴을 때, 웰컴에 돌아왔을 때) 쓴다.
  * 권 번호가 아니라 순번으로 센다(20권 = 순번 19). 책이 40권보다 적으면 있는 데까지(20권~마지막 권),
- * 20권보다 적으면 가운데 책(양옆이 가장 고르게 찬다), 책이 없으면 0
+ * 20권보다 적으면 가운데 책(양옆이 가장 고르게 찬다), 책이 없으면 0.
+ * `pickable`(순번마다 문장이 있는가)을 주면 문장이 있는 책만 고른다(2026-12-09 편집자 요청. `jukeboxText.ts`의 `jukeboxPickable`)
  */
-export function jukeboxFirstIndex(count: number, random: number): number {
+export function jukeboxFirstIndex(count: number, random: number, pickable?: readonly boolean[]): number {
   if (count < 1) return 0
   const from = JUKEBOX.firstFrom - 1
   const to = Math.min(JUKEBOX.firstTo, count) - 1
+  // 문장이 없는 책은 뽑지 않는다(2026-12-09): 범위 안의 뽑을 수 있는 책 가운데서 고르고, 범위 안에 없으면 전체에서.
+  // 뽑을 수 있는 책이 하나도 없거나 목록을 주지 않으면 전과 같다
+  if (pickable) {
+    const all = Array.from({ length: count }, (_, i) => i).filter((i) => pickable[i])
+    const inRange = all.filter((i) => i >= from && i <= to)
+    const pool = inRange.length > 0 ? inRange : all
+    if (pool.length > 0) return pool[Math.min(pool.length - 1, Math.max(0, Math.floor(random * pool.length)))]
+  }
   if (to < from) return Math.floor((count - 1) / 2)
   const span = to - from + 1
   return from + Math.min(span - 1, Math.max(0, Math.floor(random * span)))
@@ -111,7 +120,39 @@ export interface JukeboxPick {
  * 책이 적어 어느 쪽으로도 그만큼 못 가면 더 멀리 갈 수 있는 쪽의 끝까지 간다(양쪽이 같으면 고른 쪽. 이때는 권수가
  * `spinMin`보다 적을 수 있다). 한 권뿐이거나 책이 없으면 제자리(권수 0, 방향 0).
  */
-export function nextPick(current: number, count: number, randomSteps: number, randomSide: number): JukeboxPick {
+export function nextPick(
+  current: number,
+  count: number,
+  randomSteps: number,
+  randomSide: number,
+  pickable?: readonly boolean[],
+): JukeboxPick {
+  const plain = plainPick(current, count, randomSteps, randomSide)
+  if (!pickable || pickable[plain.index] || plain.direction === 0) return plain
+  // 고른 자리의 책에 문장이 없다(2026-12-09): 뽑을 수 있는 다른 책 가운데 (1) 같은 방향·4~20권 안, (2) 어느 방향이든
+  // 4~20권 안, (3) 어디든 순서로, 고른 자리에 가장 가까운 책(같으면 지금 책에 가까운 쪽). 없으면 고른 그대로
+  const others = Array.from({ length: count }, (_, i) => i).filter((i) => i !== current && pickable[i])
+  const within = (i: number) => {
+    const d = Math.abs(i - current)
+    return d >= JUKEBOX.spinMin && d <= JUKEBOX.spinMax
+  }
+  const nearest = (list: number[]) =>
+    list.reduce<number | null>((best, i) => {
+      if (best === null) return i
+      const a = Math.abs(i - plain.index)
+      const b = Math.abs(best - plain.index)
+      return a < b || (a === b && Math.abs(i - current) < Math.abs(best - current)) ? i : best
+    }, null)
+  const target =
+    nearest(others.filter((i) => within(i) && Math.sign(i - current) === plain.direction)) ??
+    nearest(others.filter(within)) ??
+    nearest(others)
+  if (target === null) return plain
+  return { index: target, steps: Math.abs(target - current), direction: Math.sign(target - current) as -1 | 1 }
+}
+
+/** 문장을 따지지 않고 고른 자리(`nextPick`의 첫걸음) */
+function plainPick(current: number, count: number, randomSteps: number, randomSide: number): JukeboxPick {
   if (count < 2) return { index: current, steps: 0, direction: 0 }
   const span = JUKEBOX.spinMax - JUKEBOX.spinMin + 1
   // 무작위 값이 1이어도(Math.random은 1을 주지 않지만) spinMax를 넘지 않게
@@ -164,8 +205,8 @@ const RATIO = {
   textTop: 0.045,
   /** 앞표지 폭의 상한: 폭의 29% */
   coverMaxWidth: 0.29,
-  /** 문장의 글자 크기 */
-  quoteSize: { width: 0.0245, height: 0.051 },
+  /** 문장의 글자 크기(2026-12-09 편집자 요청으로 2.45%·5.1% → 2.2%·4.6% → 2%·4.2%) */
+  quoteSize: { width: 0.02, height: 0.042 },
   /** 넓은 화면에서 문장의 양옆을 띄우는 양과, '넓다'의 기준(문장의 폭이 화면 폭의 28% 이상 남는가) */
   quoteLeft: 0.065,
   quoteRight: 0.063,
@@ -503,7 +544,17 @@ export type JukeboxEvent =
    * 처음 뽑는 책까지 줄이 도는 권수를 여기서부터 센다), 무작위 둘은 0~1. 처음 뽑는 책은 `randomSteps`로 20~40권 가운데
    * 고르고(`jukeboxFirstIndex`. `randomSide`는 쓰지 않는다), 그 뒤로는 둘로 권수와 방향을 고른다(`nextPick`)
    */
-  | { type: 'tick'; count: number; origin: number; randomSteps: number; randomSide: number; /** 그 책의 문장을 고르는 무작위(0~1). 주지 않으면 0 */ randomQuote?: number }
+  | {
+      type: 'tick'
+      count: number
+      origin: number
+      randomSteps: number
+      randomSide: number
+      /** 그 책의 문장을 고르는 무작위(0~1). 주지 않으면 0 */
+      randomQuote?: number
+      /** 순번마다 뽑을 수 있는가(문장이 있는 책. 2026-12-09). 주지 않으면 모든 책 */
+      pickable?: readonly boolean[]
+    }
 
 /** 놓은(일시정지를 푼) 뒤 내려가기까지 기다릴 시간: 남은 머무는 시간, 적어도 짧은 여유(`JUKEBOX_HOLD.resumeMs`) */
 const resumeAfter = ({ elapsedMs, chars }: { elapsedMs: number; chars?: number }) =>
@@ -574,11 +625,11 @@ export function jukeboxAfter(state: JukeboxState, event: JukeboxEvent): JukeboxS
         case 'idle':
         case 'drop': {
           // 처음 뽑는 책은 20~40권 가운데(줄이 도는 권수는 뽑는 자리에 있던 책에서부터 센다), 그 뒤로는 4~20권 좌우
-          const first = jukeboxFirstIndex(event.count, event.randomSteps)
+          const first = jukeboxFirstIndex(event.count, event.randomSteps, event.pickable)
           const pick =
             state.index === null
               ? { index: first, steps: event.count > 0 ? Math.abs(first - event.origin) : 0 }
-              : nextPick(state.index, event.count, event.randomSteps, event.randomSide)
+              : nextPick(state.index, event.count, event.randomSteps, event.randomSide, event.pickable)
           return {
             ...state,
             phase: 'spin',

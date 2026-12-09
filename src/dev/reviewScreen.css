@@ -1,0 +1,118 @@
+/*
+ * 문장 거르기 화면(개발 서버 전용 `?quotes=review`, 2026-12-09). 색은 :root 토큰과 그 책의 바탕색(인라인 변수 `--review-bg`·`--review-fg`)뿐.
+ * 문장은 웰컴의 주크박스(`.juke__quote`)와 같은 고운 돋움 400. 둥근 모서리·그라데이션·그림자 없음.
+ */
+.qreview {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  height: 100vh;
+  height: 100dvh;
+  overflow-y: auto;
+  padding: 32px var(--page-pad, 48px);
+  background: var(--review-bg, var(--paper));
+  color: var(--review-fg, var(--ink));
+  transition: background-color 300ms;
+}
+
+.qreview__head {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+}
+
+.qreview__name {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.qreview__count {
+  margin: 0;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.qreview__card {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 32px;
+  max-width: 980px;
+}
+
+.qreview__quote {
+  margin: 0;
+  font-family: 'Gowun Dodum', 'Pretendard', system-ui, sans-serif;
+  font-weight: 400;
+  font-synthesis: none;
+  font-size: clamp(24px, 3.4vw, 46px);
+  line-height: 1.36;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+  word-break: keep-all;
+}
+
+.qreview__card[data-dropped] .qreview__quote {
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
+  opacity: 0.4;
+}
+
+.qreview__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  margin: 0;
+  font-size: 15px;
+}
+
+.qreview__title {
+  font-weight: 700;
+}
+
+.qreview__title sup {
+  margin-left: 2px;
+  font-size: 0.65em;
+}
+
+.qreview__mark {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.qreview__empty {
+  flex: 1 0 auto;
+  margin: 0;
+}
+
+.qreview__controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.qreview__help {
+  margin: 0;
+  font-size: 13px;
+}
+
+.qreview__export {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 240px;
+  padding: 12px;
+  border: 1px solid var(--rule);
+  border-radius: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 14px/1.6 'Pretendard', system-ui, sans-serif;
+}
+
+.qreview__export:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}

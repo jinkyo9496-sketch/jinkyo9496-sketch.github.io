@@ -10,6 +10,13 @@ import { PEEK_RATIO } from '../src/intro/peek'
 import type { JukeboxStage } from '../src/intro/useJukebox'
 import type { SceneFactory, SceneJukebox, ShelfSceneHandle } from '../src/shelf3d/sceneTypes'
 
+// 주크박스의 흐름만 본다: 편집자가 고르는 실제 문장 목록(일부 권은 문장이 없다, 2026-12-09)에 기대지 않도록
+// 모든 권에 길이가 서로 다른 시험 문장을 둔다
+vi.mock('../src/data/quotes', async () => {
+  const { books } = await import('../src/data/books')
+  return { quotes: books.map((b) => ({ no: b.no, text: `${b.no}권의 시험 문장이다.`.repeat(1 + (b.no % 3)), page: '1' })) }
+})
+
 /**
  * 웰컴의 주크박스(슬라이스 3·4)와 App: 단계가 시간에 따라 넘어가고, 3D 서가(가짜 장면)에 넘기는 값과 화면의 상태
  * (로고 묶음·바탕색·'명'의 색·넓힌 캔버스)가 따라간다. 3D의 그림은 여기서 볼 수 없다: 넘기는 값까지를 본다
